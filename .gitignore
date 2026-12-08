@@ -9,3 +9,5 @@ firebase-config.js
 firebase-database.rules.json
 *service*account*.json
 firebase-sa*.json
+
+docs/

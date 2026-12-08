@@ -369,9 +369,6 @@ def state_payload(now):
         "reset_in": max(0, WINDOW_SECONDS - (now - window_start)),
         "blocked": blocked_until > now,
         "retry_after": max(0, blocked_until - now),
-        "min_confirm": MIN_CONFIRM_SECONDS,
-        "reveal": REVEAL_SECONDS,
-        "key_ttl": KEY_TTL_SECONDS,
         "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL)
         and not (firebase.configured and not firebase.enabled)
         and (bool(TURNSTILE_SECRET_KEY) or not TURNSTILE_REQUIRED),
@@ -449,7 +446,7 @@ def index():
 @app.route("/health")
 def health():
     maybe_cleanup()
-    return jsonify({"status": "ok", "store": store.name})
+    return jsonify({"status": "ok"})
 
 
 @app.route("/robots.txt")
@@ -564,13 +561,9 @@ def api_start():
         mode = "shrtfly"
 
     log.info("start ip=%s mode=%s", ip, mode)
-    return jsonify({
-        "ok": True,
-        "url": short_url,
-        "mode": mode,
-        "min_confirm": MIN_CONFIRM_SECONDS,
-        "challenge_ttl": CHALLENGE_TTL_SECONDS,
-    })
+    # The client only needs the link. Nothing about the hidden challenge or the
+    # timing is sent to the browser.
+    return jsonify({"ok": True, "url": short_url})
 
 
 @app.route("/g/<slug>")

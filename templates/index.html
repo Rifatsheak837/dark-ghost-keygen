@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=9">
 </head>
 <body>
 <div class="aura" aria-hidden="true"></div>
@@ -96,7 +96,23 @@
 
 </main>
 
+<div id="check" class="check" hidden aria-hidden="true">
+  <div class="check-wrap">
+    <div class="check-brand">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="">
+      <span>{{ request.host }}</span>
+    </div>
+    <h2>Performing security verification</h2>
+    <p>This website uses a security service to protect against malicious bots. This page is displayed while the website verifies you are not a bot.</p>
+    <div id="turnstile" class="turnstile"></div>
+    <p class="check-note">Complete the check to continue.</p>
+  </div>
+</div>
+
+{% if boot.turnstile_site_key %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+{% endif %}
 <script id="boot" type="application/json">{{ boot|tojson }}</script>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=9"></script>
 </body>
 </html>

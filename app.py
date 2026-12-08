@@ -4,13 +4,13 @@ Flow
 ----
 1. A visitor lands on ``/``. The server sets a hidden device cookie and shows
    the start screen.
-2. "Continue" calls ``POST /api/start``. The server records the time, then asks
-   ShrtFly to wrap ``/claim?t=<challenge>`` in a unique ad shortlink.
-3. The visitor watches the ShrtFly ad step and lands back on ``/claim``.
-4. ``/claim`` confirms the return was not suspiciously fast (a click through in
-   seconds means the ads were skipped), then issues a server side key and stores
-   it against the device for a short reveal window. It redirects to ``/`` so the
-   address bar stays normal.
+2. "Continue" calls ``POST /api/start``. The server creates a hidden per-user
+   token and releases the ShrtFly ad link.
+3. The visitor watches the ad step and lands on an unlisted gateway path that is
+   never shown in the UI.
+4. The gateway rejects direct navigation (``Sec-Fetch-Site: none``), requires the
+   hidden token, and checks the return was not suspiciously fast. It then issues
+   a server side key and redirects to ``/`` so the address bar stays normal.
 5. ``/`` keeps showing the key for the reveal window, then returns to the start.
 
 All key material, signing, rate limiting and expiry live here on the server.
@@ -65,13 +65,22 @@ WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 86400)   # a key lives 24h
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
-MIN_CONFIRM_SECONDS = _int_env("MIN_CONFIRM_SECONDS", 30)  # return must take >= 30s
+MIN_CONFIRM_SECONDS = _int_env("MIN_CONFIRM_SECONDS", 60)  # return must take >= 60s
 REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
 SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_STATIC_URL") or "").strip()
+TURNSTILE_SITE_KEY = (os.environ.get("TURNSTILE_SITE_KEY") or "").strip()
+TURNSTILE_SECRET_KEY = (os.environ.get("TURNSTILE_SECRET_KEY") or "").strip()
 PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
+
+# Random, unlisted path the ad link returns to. It is never rendered in the UI.
+# Set GATE_SLUG in the environment so it is stable across restarts.
+GATE_SLUG = (os.environ.get("GATE_SLUG") or "").strip()
+if not GATE_SLUG:
+    GATE_SLUG = secrets.token_hex(12)
+    log.warning("GATE_SLUG not set; using a per-process value")
 
 store = get_store()
 
@@ -109,6 +118,8 @@ def maybe_cleanup(now=None):
     try:
         store.keys_expired_delete(now)
         store.challenges_expired_delete(now)
+        store.rate_prune(now)
+        store.click_prune(now)
     except Exception:  # noqa: BLE001 - cleanup must never break a request
         log.exception("cleanup failed")
 
@@ -172,6 +183,56 @@ def shrtfly_shorten(destination):
     return None, last
 
 
+SHORTENER_HOSTS = ("shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net")
+
+
+def return_is_legit():
+    """Check that the gateway was reached by navigating from the ad/link flow.
+
+    Typing the URL straight into the address bar sends ``Sec-Fetch-Site: none``;
+    a real return is a cross-site navigation. If a Referer is present it must be
+    the shortener or our own site. Absent headers are allowed so normal mobile
+    browsers are never locked out, but the typed-URL shortcut is rejected.
+    """
+    site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if site == "none":
+        return False, "direct"
+    ref = (request.headers.get("Referer") or "").strip()
+    if ref:
+        host = (urllib.parse.urlparse(ref).hostname or "").lower()
+        mine = (request.host or "").lower().split(":")[0]
+        if host == mine:
+            return True, "self"
+        if any(h in host for h in SHORTENER_HOSTS):
+            return True, "shortener"
+        return False, "referer"
+    return True, "no-referer"
+
+
+def turnstile_verify(token, ip):
+    if not TURNSTILE_SECRET_KEY:
+        return True
+    if not token:
+        return False
+    payload = urllib.parse.urlencode({
+        "secret": TURNSTILE_SECRET_KEY,
+        "response": token,
+        "remoteip": ip,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            out = json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001
+        log.exception("turnstile verify failed")
+        return False
+    return bool(out.get("success"))
+
+
 def rate_snapshot(ip, now):
     window_start, count, blocked_until = store.rate_get(ip) or (now, 0, 0)
     if now - window_start >= WINDOW_SECONDS:
@@ -202,6 +263,8 @@ def build_boot(mode, now, **extra):
         "mode": mode,
         "brand": {"name": BRAND_NAME, "telegram": BRAND_TELEGRAM},
         "state": state_payload(now),
+        "turnstile_site_key": TURNSTILE_SITE_KEY,
+        "human": bool(TURNSTILE_SECRET_KEY and session.get("human_until", 0) > now),
     }
     boot.update(extra)
     return boot
@@ -276,12 +339,46 @@ def api_state():
     return jsonify(payload)
 
 
+@app.route("/api/human", methods=["POST"])
+def api_human():
+    """Check a Cloudflare Turnstile token once, then mark this session human."""
+    now = now_ts()
+    ip = client_ip(request)
+    if not TURNSTILE_SECRET_KEY:
+        session["human_until"] = now + 1800
+        return jsonify({"ok": True, "until": now + 1800})
+    data = request.get_json(silent=True) or {}
+    token = (data.get("token") or "").strip()
+    if not turnstile_verify(token, ip):
+        return jsonify({"ok": False, "error": "turnstile"}), 403
+    session["human_until"] = now + 1800
+    session.permanent = True
+    return jsonify({"ok": True, "until": now + 1800})
+
+
 @app.route("/api/start", methods=["POST"])
 def api_start():
     now = now_ts()
     maybe_cleanup(now)
     device = get_device()
     ip = client_ip(request)
+
+    if TURNSTILE_SECRET_KEY and session.get("human_until", 0) <= now:
+        return jsonify({"ok": False, "error": "turnstile"}), 403
+
+    # Anti-spam on the button itself: at most 5 clicks in 60s, then a 5 min wait.
+    c_start, c_count, c_cool = store.click_get(ip) or (now, 0, 0)
+    if c_cool > now:
+        return jsonify({"ok": False, "error": "cooldown", "retry_after": c_cool - now}), 429
+    if now - c_start >= 60:
+        c_start, c_count = now, 0
+    c_count += 1
+    if c_count > 5:
+        c_cool = now + 300
+        store.click_set(ip, c_start, c_count, c_cool)
+        log.info("click cooldown ip=%s", ip)
+        return jsonify({"ok": False, "error": "cooldown", "retry_after": 300}), 429
+    store.click_set(ip, c_start, c_count, 0)
 
     window_start, count, blocked_until = rate_snapshot(ip, now)
 
@@ -293,25 +390,23 @@ def api_start():
         log.info("blocked ip=%s after %s keys", ip, count)
         return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
 
-    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL):
+    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL) or not GATE_SLUG:
         return jsonify({"ok": False, "error": "not_configured"}), 503
 
-    cid = secrets.token_urlsafe(18)
+    cid = secrets.token_urlsafe(32)
     store.challenge_add(cid, ip, device, now, now + CHALLENGE_TTL_SECONDS)
     session["pending"] = cid
-
-    claim_url = external_base() + "/claim?t=" + urllib.parse.quote(cid)
+    session.permanent = True
 
     if SHRTFLY_STATIC_URL:
-        # One shared link for everyone (the visitor is matched by their cookie).
+        # One shared ad link; the per-user token stays hidden in the session.
         short_url, mode = SHRTFLY_STATIC_URL, "static"
-    elif SHRTFLY_API_KEY:
-        short_url, err = shrtfly_shorten(claim_url)
+    else:
+        dest = external_base() + "/g/" + GATE_SLUG
+        short_url, err = shrtfly_shorten(dest)
         if not short_url:
             return jsonify({"ok": False, "error": "shortener", "detail": err}), 502
         mode = "shrtfly"
-    else:
-        return jsonify({"ok": False, "error": "not_configured"}), 503
 
     log.info("start ip=%s mode=%s", ip, mode)
     return jsonify({
@@ -323,16 +418,24 @@ def api_start():
     })
 
 
-@app.route("/claim")
-def claim():
+@app.route("/g/<slug>")
+def gateway(slug):
+    if not GATE_SLUG or slug != GATE_SLUG:
+        abort(404)
+
     now = now_ts()
     maybe_cleanup(now)
     device = get_device()
     ip = client_ip(request)
 
-    cid = request.args.get("t") or session.get("pending")
-    row = store.challenge_get(cid) if cid else None
+    legit, why = return_is_legit()
+    if not legit:
+        log.info("gateway blocked (%s) ip=%s", why, ip)
+        session["error"] = "invalid"
+        return redirect("/")
 
+    cid = session.get("pending")
+    row = store.challenge_get(cid) if cid else None
     if not row:
         session["error"] = "expired"
         return redirect("/")
@@ -340,9 +443,13 @@ def claim():
     c_ip, c_device, created_at, expires_at, used_at = row
 
     if used_at:
+        store.challenge_delete(cid)
+        session.pop("pending", None)
         session["error"] = "used"
         return redirect("/")
     if now > expires_at:
+        store.challenge_delete(cid)
+        session.pop("pending", None)
         session["error"] = "expired"
         return redirect("/")
     if c_device and device and c_device != device:
@@ -350,9 +457,10 @@ def claim():
         session["error"] = "invalid"
         return redirect("/")
     if now - created_at < MIN_CONFIRM_SECONDS:
-        # Back too fast: the ad step was skipped. Burn the challenge so waiting
-        # and reloading the same link cannot pass it later.
-        store.challenge_use(cid, now)
+        # Back too fast: the ad step was skipped. Burn the token so waiting and
+        # reloading cannot pass it later.
+        store.challenge_delete(cid)
+        session.pop("pending", None)
         log.info("unconfirmed ip=%s after %ss", ip, now - created_at)
         session["error"] = "unconfirmed"
         return redirect("/")
@@ -361,14 +469,15 @@ def claim():
     if count >= DAILY_LIMIT:
         blocked_until = now + BLOCK_SECONDS
         store.rate_set(ip, window_start, count, blocked_until)
+        store.challenge_delete(cid)
+        session.pop("pending", None)
         session["error"] = "limit"
         return redirect("/")
 
-    store.challenge_use(cid, now)
+    store.challenge_delete(cid)
+    session.pop("pending", None)
     key, expires_at = issue_key(ip, device, now)
     store.rate_set(ip, window_start, count + 1, 0)
-
-    session.pop("pending", None)
     session["reveal"] = {
         "key": key,
         "expires_at": expires_at,

@@ -8,6 +8,10 @@
   var ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
   var $ = function (s) { return document.querySelector(s); };
 
+  var TURNSTILE_KEY = boot.turnstile_site_key || "";
+  var humanOK = !!boot.human || !TURNSTILE_KEY;
+  var tsWidget = null;
+
   var views = {
     idle: $("#view-idle"),
     waiting: $("#view-waiting"),
@@ -28,7 +32,9 @@
     invalid: "This came from a different browser than the one that started. Start again in the same browser.",
     limit: "You reached the daily limit. Access from this connection is locked for a while.",
     not_configured: "No sponsored link is configured yet.",
-    shortener: "The sponsored link is temporarily unavailable. Try again."
+    shortener: "The sponsored link is temporarily unavailable. Try again.",
+    cooldown: "Too many clicks. Wait a few minutes and try again.",
+    turnstile: "Complete the security check to continue."
   };
 
   function fmtSpan(sec) {
@@ -110,6 +116,44 @@
     show("error");
   }
 
+  function renderTurnstile() {
+    if (!TURNSTILE_KEY) return;
+    var el = $("#turnstile");
+    if (!el) return;
+    if (!window.turnstile) { setTimeout(renderTurnstile, 300); return; }
+    if (tsWidget !== null) { try { window.turnstile.reset(tsWidget); } catch (e) {} return; }
+    tsWidget = window.turnstile.render(el, {
+      sitekey: TURNSTILE_KEY,
+      theme: "dark",
+      callback: submitHuman,
+      "expired-callback": function () { humanOK = false; },
+      "error-callback": function () { humanOK = false; }
+    });
+  }
+
+  function submitHuman(token) {
+    fetch("/api/human", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ token: token })
+    }).then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
+      .then(function (res) {
+        if (res.r.ok && res.d.ok) {
+          humanOK = true;
+          var c = $("#check"); if (c) c.hidden = true;
+        } else if (tsWidget !== null) {
+          try { window.turnstile.reset(tsWidget); } catch (e) {}
+        }
+      }).catch(function () {
+        if (tsWidget !== null) { try { window.turnstile.reset(tsWidget); } catch (e) {} }
+      });
+  }
+
+  function showCheck() {
+    var c = $("#check"); if (c) c.hidden = false;
+    renderTurnstile();
+  }
+
   function doStart() {
     var btn = $("#continue");
     if (btn) btn.disabled = true;
@@ -117,9 +161,12 @@
       .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
       .then(function (res) {
         var d = res.d || {};
-        if (res.r.ok && d.ok) { show("waiting"); setTimeout(function () { location.href = d.url; }, 450); return; }
+        if (res.r.ok && d.ok) { location.href = d.url; return; }
         if (btn) btn.disabled = false;
-        if (d.error === "blocked") { show("blocked"); startBlockClock(d.retry_after || 3600); return; }
+        if (d.error === "turnstile") { showCheck(); return; }
+        if (d.error === "cooldown" || d.error === "blocked") {
+          show("blocked"); startBlockClock(d.retry_after || 300); return;
+        }
         renderError(d.error);
       })
       .catch(function () { if (btn) btn.disabled = false; renderError("shortener"); });
@@ -132,6 +179,8 @@
     if (mode === "result" && boot.key) renderResult(boot.key, boot.key_left, boot.reveal_left);
     else if (mode === "error") renderError(boot.reason);
     else show("idle");
+
+    if (TURNSTILE_KEY && !humanOK) showCheck();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

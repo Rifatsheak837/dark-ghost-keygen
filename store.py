@@ -28,6 +28,7 @@ class MemoryStore:
         self._rate = {}
         self._challenges = {}
         self._keys = {}
+        self._clicks = {}
 
     # rate ------------------------------------------------------------------ #
     def rate_get(self, ip):
@@ -37,6 +38,31 @@ class MemoryStore:
     def rate_set(self, ip, window_start, count, blocked_until):
         with self._lock:
             self._rate[ip] = (int(window_start), int(count), int(blocked_until))
+
+    def rate_prune(self, now):
+        cutoff = int(now) - 2 * 86400
+        with self._lock:
+            dead = [k for k, v in self._rate.items() if v[0] < cutoff and v[2] < now]
+            for k in dead:
+                self._rate.pop(k, None)
+        return len(dead)
+
+    # continue-click limiter ------------------------------------------------ #
+    def click_get(self, ip):
+        with self._lock:
+            return self._clicks.get(ip)
+
+    def click_set(self, ip, window_start, count, cooldown_until):
+        with self._lock:
+            self._clicks[ip] = (int(window_start), int(count), int(cooldown_until))
+
+    def click_prune(self, now):
+        cutoff = int(now) - 2 * 86400
+        with self._lock:
+            dead = [k for k, v in self._clicks.items() if v[0] < cutoff and v[2] < now]
+            for k in dead:
+                self._clicks.pop(k, None)
+        return len(dead)
 
     # challenges ------------------------------------------------------------ #
     def challenge_add(self, cid, ip, device, created_at, expires_at):
@@ -53,6 +79,10 @@ class MemoryStore:
             row = self._challenges.get(cid)
             if row:
                 row[4] = int(used_at)
+
+    def challenge_delete(self, cid):
+        with self._lock:
+            self._challenges.pop(cid, None)
 
     def challenges_expired_delete(self, now):
         with self._lock:
@@ -127,6 +157,15 @@ class PgStore:
                     ip TEXT, device TEXT,
                     issued_at BIGINT NOT NULL,
                     expires_at BIGINT NOT NULL)""")
+                cur.execute("""CREATE TABLE IF NOT EXISTS dg_clicks (
+                    ip TEXT PRIMARY KEY,
+                    window_start BIGINT NOT NULL,
+                    count INT NOT NULL,
+                    cooldown_until BIGINT NOT NULL)""")
+                cur.execute("CREATE INDEX IF NOT EXISTS dg_keys_exp ON dg_keys(expires_at)")
+                cur.execute("CREATE INDEX IF NOT EXISTS dg_ch_exp ON dg_challenges(expires_at)")
+                cur.execute("CREATE INDEX IF NOT EXISTS dg_rate_win ON dg_rate(window_start)")
+                cur.execute("CREATE INDEX IF NOT EXISTS dg_clicks_win ON dg_clicks(window_start)")
 
     # rate ------------------------------------------------------------------ #
     def rate_get(self, ip):
@@ -147,6 +186,42 @@ class PgStore:
                 (ip, int(window_start), int(count), int(blocked_until)),
             )
             conn.commit()
+
+    def rate_prune(self, now):
+        cutoff = int(now) - 2 * 86400
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM dg_rate WHERE window_start < %s AND blocked_until < %s", (cutoff, int(now)))
+            n = cur.rowcount
+            conn.commit()
+            return n
+
+    # continue-click limiter ------------------------------------------------ #
+    def click_get(self, ip):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute("SELECT window_start, count, cooldown_until FROM dg_clicks WHERE ip=%s", (ip,))
+            row = cur.fetchone()
+            return (int(row[0]), int(row[1]), int(row[2])) if row else None
+
+    def click_set(self, ip, window_start, count, cooldown_until):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO dg_clicks (ip, window_start, count, cooldown_until)
+                   VALUES (%s,%s,%s,%s)
+                   ON CONFLICT (ip) DO UPDATE SET
+                     window_start=EXCLUDED.window_start,
+                     count=EXCLUDED.count,
+                     cooldown_until=EXCLUDED.cooldown_until""",
+                (ip, int(window_start), int(count), int(cooldown_until)),
+            )
+            conn.commit()
+
+    def click_prune(self, now):
+        cutoff = int(now) - 2 * 86400
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM dg_clicks WHERE window_start < %s AND cooldown_until < %s", (cutoff, int(now)))
+            n = cur.rowcount
+            conn.commit()
+            return n
 
     # challenges ------------------------------------------------------------ #
     def challenge_add(self, cid, ip, device, created_at, expires_at):
@@ -170,6 +245,11 @@ class PgStore:
     def challenge_use(self, cid, used_at):
         with closing(self._conn()) as conn, conn.cursor() as cur:
             cur.execute("UPDATE dg_challenges SET used_at=%s WHERE id=%s", (int(used_at), cid))
+            conn.commit()
+
+    def challenge_delete(self, cid):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM dg_challenges WHERE id=%s", (cid,))
             conn.commit()
 
     def challenges_expired_delete(self, now):

@@ -65,14 +65,14 @@ WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 86400)   # a key lives 24h
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
-MIN_CONFIRM_SECONDS = _int_env("MIN_CONFIRM_SECONDS", 60)  # return must take >= 60s
+MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 60)  # return must take >= 60s
 REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
-SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_STATIC_URL") or "").strip()
-TURNSTILE_SITE_KEY = (os.environ.get("TURNSTILE_SITE_KEY") or "").strip()
-TURNSTILE_SECRET_KEY = (os.environ.get("TURNSTILE_SECRET_KEY") or "").strip()
+SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9bddm").strip()
+TURNSTILE_SITE_KEY = "0x4AAAAAAGlvVkLmB0Z22O16"
+TURNSTILE_SECRET_KEY = (os.environ.get("CF_TURNSTILE_SECRET") or "").strip()
 PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
 
 # Random, unlisted path the ad link returns to. It is never rendered in the UI.

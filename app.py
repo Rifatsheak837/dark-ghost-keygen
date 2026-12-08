@@ -72,7 +72,7 @@ REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
 SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9bddm").strip()
-TURNSTILE_SITE_KEY = "0x4AAAAAAGlvVkLmB0Z22O16"
+TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
 TURNSTILE_SECRET_KEY = (os.environ.get("CF_TURNSTILE_SECRET") or "").strip()
 PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
 
@@ -403,8 +403,15 @@ def api_start():
     device = get_device()
     ip = client_ip(request)
 
+    data = request.get_json(silent=True) or {}
+    token = (data.get("token") or "").strip()
     if TURNSTILE_SECRET_KEY and session.get("human_until", 0) <= now:
-        return jsonify({"ok": False, "error": "turnstile"}), 403
+        # One token is checked when the visitor first needs the ad link, then
+        # the session is marked human so later clicks do not need a new one.
+        if not turnstile_verify(token, ip):
+            return jsonify({"ok": False, "error": "turnstile"}), 403
+        session["human_until"] = now + 1800
+        session.permanent = True
 
     # Anti-spam on the button itself: at most 5 clicks in 60s, then a 5 min wait.
     c_start, c_count, c_cool = store.click_get(ip) or (now, 0, 0)

@@ -11,6 +11,8 @@
   var TURNSTILE_KEY = boot.turnstile_site_key || "";
   var humanOK = !!boot.human || !TURNSTILE_KEY;
   var tsWidget = null;
+  var tsToken = "";
+  var pendingStart = false;
 
   var views = {
     idle: $("#view-idle"),
@@ -117,40 +119,90 @@
     show("error");
   }
 
+  function note(text) {
+    var el = document.querySelector(".check-note");
+    if (el) el.textContent = text;
+  }
+
+  function retryBtn(show) {
+    var b = $("#check-retry");
+    if (b) b.hidden = !show;
+  }
+
   function renderTurnstile() {
     if (!TURNSTILE_KEY) return;
-    var el = $("#turnstile");
+    var el = $("#cf-box");
     if (!el) return;
-    if (!window.turnstile) { setTimeout(renderTurnstile, 300); return; }
+    // A plain <div id="turnstile"> would otherwise shadow the real global.
+    if (!window.turnstile || typeof window.turnstile.render !== "function") {
+      setTimeout(renderTurnstile, 300);
+      return;
+    }
     if (tsWidget !== null) { try { window.turnstile.reset(tsWidget); } catch (e) {} return; }
     tsWidget = window.turnstile.render(el, {
       sitekey: TURNSTILE_KEY,
       theme: "dark",
-      callback: submitHuman,
-      "expired-callback": function () { humanOK = false; },
-      "error-callback": function () { humanOK = false; }
+      callback: onToken,
+      "expired-callback": function () { tsToken = ""; humanOK = false; },
+      "error-callback": function () { tsToken = ""; humanOK = false; }
     });
   }
 
-  function submitHuman(token) {
+  function onToken(token) {
+    if (!token) return;
+    tsToken = token;
+    verifyHuman(token);
+  }
+
+  // The page only opens once the server has checked the token with Cloudflare.
+  function verifyHuman(token) {
+    note("Verifying\u2026");
+    retryBtn(false);
     fetch("/api/human", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify({ token: token })
-    }).then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
-      .then(function (res) {
-        if (res.r.ok && res.d.ok) {
-          humanOK = true;
-          var c = $("#check"); if (c) c.hidden = true;
-        } else if (tsWidget !== null) {
-          try { window.turnstile.reset(tsWidget); } catch (e) {}
-        }
-      }).catch(function () {
-        if (tsWidget !== null) { try { window.turnstile.reset(tsWidget); } catch (e) {} }
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var d = null;
+        try { d = JSON.parse(t); } catch (e) {}
+        return { ok: r.ok, d: d };
       });
+    }).then(function (res) {
+      if (res.ok && res.d && res.d.ok) {
+        humanOK = true;
+        note("Complete the check to continue.");
+        retryBtn(false);
+        var c = $("#check"); if (c) c.hidden = true;
+        if (pendingStart) { pendingStart = false; doStart(); }
+        return;
+      }
+      checkFailed();
+    }).catch(checkFailed);
+  }
+
+  function checkFailed() {
+    tsToken = "";
+    humanOK = false;
+    note("Verification didn\u2019t complete. Try again.");
+    retryBtn(true);
+  }
+
+  function retryCheck() {
+    tsToken = "";
+    humanOK = false;
+    retryBtn(false);
+    note("Complete the check to continue.");
+    if (tsWidget !== null) {
+      try { window.turnstile.reset(tsWidget); } catch (e) { renderTurnstile(); }
+    } else {
+      renderTurnstile();
+    }
   }
 
   function showCheck() {
+    note("Complete the check to continue.");
+    retryBtn(false);
     var c = $("#check"); if (c) c.hidden = false;
     renderTurnstile();
   }
@@ -158,13 +210,19 @@
   function doStart() {
     var btn = $("#continue");
     if (btn) btn.disabled = true;
-    fetch("/api/start", { method: "POST", headers: { "Accept": "application/json" } })
+    var payload = {};
+    if (TURNSTILE_KEY && tsToken) payload.token = tsToken;
+    fetch("/api/start", {
+      method: "POST",
+      headers: { "Accept": "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
       .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
       .then(function (res) {
         var d = res.d || {};
         if (res.r.ok && d.ok) { location.href = d.url; return; }
         if (btn) btn.disabled = false;
-        if (d.error === "turnstile") { showCheck(); return; }
+        if (d.error === "turnstile") { tsToken = ""; humanOK = false; pendingStart = true; showCheck(); return; }
         if (d.error === "cooldown" || d.error === "blocked") {
           show("blocked"); startBlockClock(d.retry_after || 300); return;
         }
@@ -177,6 +235,7 @@
     var mode = boot.mode || "idle";
     if ($("#continue")) $("#continue").addEventListener("click", doStart);
     if ($("#retry")) $("#retry").addEventListener("click", function () { location.href = "/"; });
+    if ($("#check-retry")) $("#check-retry").addEventListener("click", retryCheck);
     if (mode === "result" && boot.key) renderResult(boot.key, boot.key_left, boot.reveal_left);
     else if (mode === "error") renderError(boot.reason);
     else show("idle");

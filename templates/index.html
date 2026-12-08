@@ -104,8 +104,9 @@
     </div>
     <h2>Performing security verification</h2>
     <p>This website uses a security service to protect against malicious bots. This page is displayed while the website verifies you are not a bot.</p>
-    <div id="turnstile" class="turnstile"></div>
+    <div id="cf-box" class="turnstile"></div>
     <p class="check-note">Complete the check to continue.</p>
+    <button id="check-retry" class="check-retry" type="button" hidden>Try again</button>
   </div>
 </div>
 
@@ -113,6 +114,6 @@
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 {% endif %}
 <script id="boot" type="application/json">{{ boot|tojson }}</script>
-<script src="{{ url_for('static', filename='app.js') }}?v=10"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=11"></script>
 </body>
 </html>

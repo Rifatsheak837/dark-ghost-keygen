@@ -1,31 +1,57 @@
 # DARK GHOST — Access Key Generator
 
 A small Flask web service that issues short access keys behind a ShrtFly ad
-step. It is designed to run free on [Render](https://render.com).
+step and registers each key in the app's Firebase database. It is designed to
+run free on [Render](https://render.com).
 
 ## How it works
 
 1. A visitor opens `/`. The server sets a hidden device cookie and shows the
    start screen.
-2. **Continue** calls `POST /api/start`. The server records the time and asks
-   ShrtFly to wrap `/claim?t=<challenge>` in a unique ad shortlink.
-3. The visitor completes the ShrtFly step and lands back on `/claim`.
-4. `/claim` confirms the return was not too fast (a click through in seconds
-   means the ads were skipped), then issues a key and stores it against the
-   device. It redirects to `/` so the address bar stays normal.
-5. `/` keeps showing the key for the reveal window (5 minutes), then returns to
-   the start.
+2. **Continue** starts a Cloudflare Turnstile check, then `POST /api/start`
+   records the time and returns the ad shortlink.
+3. The visitor completes the ShrtFly step and lands on an unlisted gateway path
+   (`/g/<slug>`, never shown in the UI).
+4. The gateway rejects typed-in navigation, checks the return was not too fast
+   (under 60 seconds means the ads were skipped), then creates the key, writes
+   it to Firebase and verifies the write. Only then is the visitor redirected to
+   `/` and shown the key.
+5. `/` shows the key for 5 minutes. The site's own store drops the key at that
+   point; the record then lives in Firebase alone for its full hour.
 
 Keys look like `DARK-G5N6GSBJCTHGQ`: `DARK-` plus 13 characters from a 32
-symbol alphabet (~65 bits of entropy, drawn from the OS CSPRNG). They stay
-valid for 24 hours and are purged from the store once expired.
+symbol alphabet (~65 bits of entropy, drawn from the OS CSPRNG). A key is valid
+for **1 hour**. At the end of the hour the server retires it in Firebase
+(deleted, or set to `inactive` with `FIREBASE_EXPIRE_MODE=inactive`).
+
+## Firebase
+
+The key list lives in the app database under `userinfo/<KEY>`:
+
+```json
+{ "resellerName": "DARKGHOST GETKEY", "status": "active", "access": "1" }
+```
+
+A private sibling node, `darkghost/issued/<KEY>`, stores `createdAt` and
+`expiresAt` so keys still expire after a restart even if the local store was
+emptied. The app never sees these paths in the browser; only this server writes
+them.
+
+The server authenticates with a Firebase **service account** (pure Python
+RS256, no extra packages). The JSON is loaded from the environment as
+`FIREBASE_SERVICE_ACCOUNT_B64` (base64, preferred) or
+`FIREBASE_SERVICE_ACCOUNT` (raw JSON). If Firebase is configured but cannot be
+used, the site refuses to issue keys instead of handing out keys that would not
+work.
 
 ## Rules enforced on the server
 
 - Up to **3 keys per day** per public IP.
 - Exceeding the limit **locks that IP for 1 hour**.
-- A return in **under 30 seconds** is treated as an ad-skip: no key, and the
+- At most **5 Continue clicks per 60 seconds** per IP, then a 5 minute wait.
+- A return in **under 60 seconds** is treated as an ad-skip: no key, and the
   challenge is burned so reloading the link cannot pass it.
+- A Turnstile token is verified before `/api/start` will release the ad link.
 - The key is displayed for **5 minutes**, then the site returns to the start.
 - **No bypass.** There is no test, owner or admin path that issues a key. Every
   key needs a fresh, single-use challenge. `/stats` is read-only (counts), it
@@ -46,8 +72,9 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `GET /` | landing page, result page, or start screen |
 | `GET /health` | health check JSON |
 | `GET /api/state` | this visitor's real session state |
+| `POST /api/human` | verify a Turnstile token once |
 | `POST /api/start` | begin the ad step, returns the shortlink |
-| `GET /claim?t=…` | the ShrtFly destination; issues a key |
+| `GET /g/<slug>` | the ad return gateway; issues a key |
 | `GET /api/verify?key=…` | check whether a key is still valid |
 | `GET /stats?token=…` | admin counters (needs `ADMIN_TOKEN`) |
 
@@ -56,13 +83,23 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | Variable | Purpose |
 | --- | --- |
 | `SECRET_KEY` | session + cookie signing key (set a long random value) |
+| `GATE_SLUG` | fixed, unlisted gateway path |
+| `CF_TURNSTILE_SECRET` | Cloudflare Turnstile secret key |
 | `SHRTFLY_API_KEY` | ShrtFly API token; enables unique per-visitor links |
-| `SHRTFLY_STATIC_URL` | optional single ShrtFly link if no API key is used |
-| `DATABASE_URL` | optional PostgreSQL; without it an in-memory store is used |
+| `SHRTFLY_LINK` | optional single ShrtFly link if no API key is used |
+| `FIREBASE_SERVICE_ACCOUNT_B64` | base64 service account JSON (preferred) |
+| `FIREBASE_SERVICE_ACCOUNT` | raw service account JSON (fallback) |
+| `FIREBASE_DB_URL` | Realtime Database URL (has a safe default) |
+| `FIREBASE_KEY_PATH` | app key node (default `userinfo`) |
+| `FIREBASE_ISSUED_PATH` | private expiry node (default `darkghost/issued`) |
+| `FIREBASE_RESELLER_NAME` | `resellerName` written with each key |
+| `FIREBASE_ACCESS` | `access` written with each key (default `1`) |
+| `FIREBASE_EXPIRE_MODE` | `delete` (default) or `inactive` after 1 hour |
+| `DATABASE_URL` | optional PostgreSQL for rate limits and the 5 minute key cache |
 | `PUBLIC_BASE_URL` | public origin, e.g. `https://your-service.onrender.com` |
 | `ADMIN_TOKEN` | token for `/stats` |
 | `BRAND_TELEGRAM` | footer link (default `https://t.me/darkff62`) |
-| `MIN_CONFIRM_SECONDS` | minimum flow time (default `30`) |
+| `GATE_MIN_SECONDS` | minimum flow time (default `60`) |
 | `REVEAL_SECONDS` | how long the key stays on screen (default `300`) |
 | `DAILY_LIMIT` / `BLOCK_SECONDS` / `KEY_TTL_SECONDS` | rate + key rules |
 
@@ -73,15 +110,18 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
    start command `gunicorn app:app --workers 1 --threads 8 --timeout 60`.
 3. Add the environment variables above.
 4. Optionally attach a PostgreSQL database and copy its **internal** connection
-   string into `DATABASE_URL` so keys survive restarts.
+   string into `DATABASE_URL`. Keys and limits then survive restarts; without it
+   the local cache resets, but keys still live in Firebase.
 
-> The free Render web instance sleeps after ~15 minutes idle and its disk is
-> ephemeral; without `DATABASE_URL` keys and rate limits reset on restart.
+> The free Render web instance sleeps after ~15 minutes idle. Firebase is the
+> durable record; the in-memory store only covers rate limits and the 5 minute
+> display window.
 
 ## What inspecting the page can and cannot reveal
 
 HTML, CSS and JavaScript are always readable by a visitor. This project keeps
 every secret and every rule on the server, so a visitor can read the interface
 but cannot obtain the key algorithm, mint a key, forge a challenge, or bypass
-the IP limit from the client. A hard limit remains: an IP identifies a
-connection, not a person, so VPNs and shared networks still exist.
+the IP limit from the client. No Firebase credential is ever sent to the
+browser. A hard limit remains: an IP identifies a connection, not a person, so
+VPNs and shared networks still exist.

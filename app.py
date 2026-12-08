@@ -29,6 +29,7 @@ import urllib.request
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, session
 
+from firebase_db import Firebase, FirebaseError
 from security import client_ip, new_key
 from store import get_store
 
@@ -63,7 +64,7 @@ BRAND_TELEGRAM = os.environ.get("BRAND_TELEGRAM", "https://t.me/darkff62")
 DAILY_LIMIT = _int_env("DAILY_LIMIT", 3)              # keys allowed per window
 WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
-KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 86400)   # a key lives 24h
+KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 3600)    # a key lives 1h
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 60)  # return must take >= 60s
 REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
@@ -83,6 +84,7 @@ if not GATE_SLUG:
     log.warning("GATE_SLUG not set; using a per-process value")
 
 store = get_store()
+firebase = Firebase()
 
 
 @app.after_request
@@ -98,6 +100,7 @@ def harden(resp):
 
 _cleanup_lock = threading.Lock()
 _last_cleanup = 0.0
+_fb_cleanup_lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
@@ -105,6 +108,24 @@ _last_cleanup = 0.0
 # --------------------------------------------------------------------------- #
 def now_ts():
     return int(time.time())
+
+
+def firebase_cleanup(now):
+    """Expire Firebase keys in the background so requests stay fast."""
+    if not firebase.enabled or not _fb_cleanup_lock.acquire(blocking=False):
+        return
+
+    def run():
+        try:
+            removed = firebase.cleanup(now)
+            if removed:
+                log.info("expired %s firebase key(s)", removed)
+        except FirebaseError:
+            log.warning("firebase cleanup failed")
+        finally:
+            _fb_cleanup_lock.release()
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 def maybe_cleanup(now=None):
@@ -122,6 +143,7 @@ def maybe_cleanup(now=None):
         store.click_prune(now)
     except Exception:  # noqa: BLE001 - cleanup must never break a request
         log.exception("cleanup failed")
+    firebase_cleanup(now)
 
 
 def get_device():
@@ -254,7 +276,8 @@ def state_payload(now):
         "min_confirm": MIN_CONFIRM_SECONDS,
         "reveal": REVEAL_SECONDS,
         "key_ttl": KEY_TTL_SECONDS,
-        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL),
+        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL)
+        and not (firebase.configured and not firebase.enabled),
     }
 
 
@@ -271,12 +294,29 @@ def build_boot(mode, now, **extra):
 
 
 def issue_key(ip, device, now):
+    """Create a key in the app backend, then keep a local copy for fast checks.
+
+    When Firebase is configured the write must succeed and verify before the
+    key is ever shown, so a visitor never receives a key that does not work.
+    """
     key = new_key()
     expires_at = now + KEY_TTL_SECONDS
+    # Our own store only keeps the key while it is being shown (5 minutes).
+    # After that the record lives in Firebase alone for its full hour.
+    local_until = now + REVEAL_SECONDS
+    if firebase.configured:
+        if not firebase.enabled:
+            log.error("firebase configured but unusable; refusing to issue")
+            return None, None
+        try:
+            firebase.issue(key, now, expires_at)
+        except FirebaseError:
+            log.exception("firebase could not store the key")
+            return None, None
     try:
-        store.key_add(key, ip, device, now, expires_at)
-    except Exception:  # noqa: BLE001 - still hand the key to the user
-        log.exception("could not persist key")
+        store.key_add(key, ip, device, now, local_until)
+    except Exception:  # noqa: BLE001 - firebase already has the key
+        log.exception("could not persist key locally")
     return key, expires_at
 
 
@@ -392,6 +432,9 @@ def api_start():
 
     if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL) or not GATE_SLUG:
         return jsonify({"ok": False, "error": "not_configured"}), 503
+    if firebase.configured and not firebase.enabled:
+        log.error("start refused: firebase is configured but not usable")
+        return jsonify({"ok": False, "error": "not_configured"}), 503
 
     cid = secrets.token_urlsafe(32)
     store.challenge_add(cid, ip, device, now, now + CHALLENGE_TTL_SECONDS)
@@ -477,11 +520,18 @@ def gateway(slug):
     store.challenge_delete(cid)
     session.pop("pending", None)
     key, expires_at = issue_key(ip, device, now)
+    if not key:
+        # No key was stored anywhere, so the visitor is not charged a key.
+        session["error"] = "backend"
+        log.warning("key not issued (backend unavailable) ip=%s", ip)
+        return redirect("/")
     store.rate_set(ip, window_start, count + 1, 0)
     session["reveal"] = {
         "key": key,
         "expires_at": expires_at,
-        "reveal_until": now + REVEAL_SECONDS,
+        # Start the 5 minute window after the backend write, so a slow write
+        # never eats into the time the key is on screen.
+        "reveal_until": now_ts() + REVEAL_SECONDS,
     }
     log.info("issued key ip=%s", ip)
     return redirect("/")
@@ -490,18 +540,58 @@ def gateway(slug):
 @app.route("/api/verify")
 def api_verify():
     key = (request.args.get("key") or "").strip().upper()
-    now = now_ts()
-    row = store.key_get(key)
-    if not row:
+    if not key or len(key) > 64:
         return jsonify({"ok": True, "valid": False, "reason": "unknown"})
-    issued_at, expires_at = row
-    if now >= expires_at:
+    now = now_ts()
+
+    if firebase.enabled:
+        # Firebase is the source of truth; our store only keeps the key while
+        # it is on screen for the first five minutes.
+        try:
+            record, expires_at = firebase.lookup(key)
+        except FirebaseError:
+            log.warning("verify could not reach firebase")
+            return jsonify({"ok": False, "error": "backend"}), 503
+        if record and record.get("status") == "active" and expires_at > now:
+            return jsonify({
+                "ok": True,
+                "valid": True,
+                "expires_at": expires_at,
+                "expires_in": expires_at - now,
+            })
+        if record and expires_at and expires_at <= now:
+            # Only keys we created and track may be retired here.
+            try:
+                firebase.expire(key)
+            except FirebaseError:
+                log.warning("could not expire a key")
+            try:
+                store.key_delete(key)
+            except Exception:  # noqa: BLE001
+                pass
+            return jsonify({"ok": True, "valid": False, "reason": "expired"})
+        if record:
+            # A key that exists but is not tracked by this site (or is already
+            # inactive) is left untouched.
+            reason = "revoked" if record.get("status") != "active" else "unknown"
+            return jsonify({"ok": True, "valid": False, "reason": reason})
+        return jsonify({"ok": True, "valid": False, "reason": "unknown"})
+
+    row = store.key_get(key)
+    if row and row[1] > now:
+        return jsonify({
+            "ok": True,
+            "valid": True,
+            "expires_at": row[1],
+            "expires_in": row[1] - now,
+        })
+    if row:
         try:
             store.key_delete(key)
         except Exception:  # noqa: BLE001
             pass
         return jsonify({"ok": True, "valid": False, "reason": "expired"})
-    return jsonify({"ok": True, "valid": True, "expires_at": expires_at, "expires_in": expires_at - now})
+    return jsonify({"ok": True, "valid": False, "reason": "unknown"})
 
 
 @app.route("/stats")

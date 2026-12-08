@@ -5,3 +5,7 @@ __pycache__/
 venv/
 .venv/
 .DS_Store
+firebase-config.js
+firebase-database.rules.json
+*service*account*.json
+firebase-sa*.json

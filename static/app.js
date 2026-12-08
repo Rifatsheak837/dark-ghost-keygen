@@ -34,6 +34,7 @@
     not_configured: "No sponsored link is configured yet.",
     shortener: "The sponsored link is temporarily unavailable. Try again.",
     cooldown: "Too many clicks. Wait a few minutes and try again.",
+    backend: "The access server didn\u2019t answer, so no key was used. Try again in a moment.",
     turnstile: "Complete the security check to continue."
   };
 

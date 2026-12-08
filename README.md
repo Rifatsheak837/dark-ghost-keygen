@@ -17,11 +17,11 @@ run free on [Render](https://render.com).
    it to Firebase and verifies the write. Only then is the visitor redirected to
    `/` and shown the key.
 5. `/` shows the key for 5 minutes. The site's own store drops the key at that
-   point; the record then lives in Firebase alone for its full hour.
+   point; the record then lives in Firebase alone for its full 12 hours.
 
 Keys look like `DARK-G5N6GSBJCTHGQ`: `DARK-` plus 13 characters from a 32
 symbol alphabet (~65 bits of entropy, drawn from the OS CSPRNG). A key is valid
-for **1 hour**. At the end of the hour the server retires it in Firebase
+for **12 hours**. At the end of that time the server retires it in Firebase
 (deleted, or set to `inactive` with `FIREBASE_EXPIRE_MODE=inactive`).
 
 ## Firebase
@@ -123,7 +123,7 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `FIREBASE_ISSUED_PATH` | private expiry node (default `darkghost/issued`) |
 | `FIREBASE_RESELLER_NAME` | `resellerName` written with each key |
 | `FIREBASE_ACCESS` | `access` written with each key (default `1`) |
-| `FIREBASE_EXPIRE_MODE` | `delete` (default) or `inactive` after 1 hour |
+| `FIREBASE_EXPIRE_MODE` | `delete` (default) or `inactive` after 12 hours |
 | `DATABASE_URL` | optional PostgreSQL for rate limits and the 5 minute key cache |
 | `PUBLIC_BASE_URL` | public origin, e.g. `https://your-service.onrender.com` |
 | `ADMIN_TOKEN` | token for `/stats` |

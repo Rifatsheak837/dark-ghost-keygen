@@ -65,7 +65,7 @@ BRAND_TELEGRAM = os.environ.get("BRAND_TELEGRAM", "https://t.me/darkff62")
 DAILY_LIMIT = _int_env("DAILY_LIMIT", 3)              # keys allowed per window
 WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
-KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 3600)    # a key lives 1h
+KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 43200)   # a key lives 12h
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 60)  # return must take >= 60s
 REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
@@ -399,7 +399,7 @@ def issue_key(ip, device, now):
     key = new_key()
     expires_at = now + KEY_TTL_SECONDS
     # Our own store only keeps the key while it is being shown (5 minutes).
-    # After that the record lives in Firebase alone for its full hour.
+    # After that the record lives in Firebase alone for its full life (12 hours).
     local_until = now + REVEAL_SECONDS
     if firebase.configured:
         if not firebase.enabled:

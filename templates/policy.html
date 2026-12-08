@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0507">
+<title>Policy — DARK FF GHOST</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="scan" aria-hidden="true"></div>
+
+<main class="shell wide">
+  <section class="card doc">
+    <div class="dochead">
+      <div class="holo small">
+        <img class="logo" src="{{ url_for('static', filename='logo.jpg') }}" alt="DARK FF GHOST">
+      </div>
+      <h1 class="doctitle">Policy &amp; Fair Use</h1>
+      <p class="docsub">DARK FF GHOST key generator</p>
+    </div>
+
+    <p class="doclead">This service issues short-lived access keys after a sponsored step. These rules keep it fair and available for everyone. Using the service means you accept them.</p>
+
+    <h2><span>01</span>Fair use</h2>
+    <p>Keys exist for personal, single-user access. Limits are enforced so no one person can drain the service: a small number of keys per connection each day, and each key valid for a limited time.</p>
+
+    <h2><span>02</span>Prohibited activity</h2>
+    <ul>
+      <li>Spam, bulk or automated requests, and traffic from bots, macros or scripts.</li>
+      <li>Bypassing, faking or replaying the sponsored step to obtain a key without completing it.</li>
+      <li>Hiding or misrepresenting the source of traffic, or generating artificial clicks and views.</li>
+      <li>Multiple accounts, or rotating IPs, proxies or VPNs to evade the daily limit or a lock.</li>
+      <li>Forge, reverse-engineer, leak or resell keys, or interfere with the service.</li>
+      <li>Any unlawful, abusive or fraudulent use, including sharing keys to commit fraud.</li>
+    </ul>
+
+    <h2><span>03</span>How it is enforced</h2>
+    <p>Enforcement is automatic and server-side. Requests are matched by a signed browser cookie and by the public IP reported at our network edge, which cannot be spoofed from the browser. Exceeding the limit locks that connection for a set period, and a fast return that skips the sponsored step is rejected as unconfirmed.</p>
+
+    <h2><span>04</span>Data we keep</h2>
+    <p>We store only what the rules need: a random device cookie, the public IP, request timestamps, and the keys we issued with their expiry. Keys are deleted once they expire. We do not sell data or build advertising profiles.</p>
+
+    <h2><span>05</span>Availability</h2>
+    <p>The service is provided as-is and may change, pause or end at any time. Keys are not a subscription and carry no guarantee. Sponsored steps are delivered by a third-party shortener under its own terms.</p>
+
+    <h2><span>06</span>Questions or violations</h2>
+    <p>Report abuse or ask about these rules on Telegram: <a href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">@darkff62</a>.</p>
+
+    <footer class="foot docfoot">
+      <a class="credit" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Telegram<span>@darkff62</span></a>
+      <a class="policy" href="/">Back to generator</a>
+    </footer>
+  </section>
+</main>
+</body>
+</html>

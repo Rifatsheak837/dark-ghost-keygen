@@ -4,91 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#05070a">
-<title>DARK GHOST — Access Key Generator</title>
+<meta name="theme-color" content="#0a0507">
+<title>DARK FF GHOST — Key Generator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-<canvas id="rain" aria-hidden="true"></canvas>
-<div class="crt" aria-hidden="true"></div>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="scan" aria-hidden="true"></div>
 
 <main class="shell">
-
-  <header class="top">
-    <div class="logo" aria-hidden="true">DG</div>
-    <div class="titles">
-      <h1 class="brand" data-text="DARK GHOST">DARK GHOST</h1>
-      <p class="tag">Access Key Generator</p>
+  <section class="card">
+    <div class="holo">
+      <img class="logo" src="{{ url_for('static', filename='logo.jpg') }}" alt="DARK FF GHOST">
     </div>
-    <div class="status"><span class="pulse"></span>ONLINE</div>
-  </header>
+    <p class="sub">Access key generator</p>
 
-  <section class="hud" aria-label="Session information">
-    <div class="hud-item"><span>IP</span><b id="hud-ip">—</b></div>
-    <div class="hud-item"><span>KEYS TODAY</span><b id="hud-used">— / —</b></div>
-    <div class="hud-item"><span>RESET IN</span><b id="hud-reset">—</b></div>
-  </section>
+    <div class="views">
 
-  <!-- start ---------------------------------------------------------------->
-  <section id="view-idle" class="view panel">
-    <div class="panel-head"><span class="dot"></span>READY</div>
-    <p class="lead">Generate a 24-hour access key. Complete the sponsored step, then come back to unlock it.</p>
-    <ul class="rules">
-      <li><b>3</b> keys per day per connection</li>
-      <li>Each key stays valid for <b>24 hours</b></li>
-      <li>Returning in under <b>30 seconds</b> is rejected</li>
-    </ul>
-    <button id="continue" class="btn" type="button">Continue<span class="caret" aria-hidden="true"></span></button>
-    <p class="fine">You will be taken to a sponsored link. Your key appears here once you return.</p>
-  </section>
+      <div id="view-idle" class="view">
+        <button id="continue" class="btn" type="button">Continue</button>
+      </div>
 
-  <!-- waiting -------------------------------------------------------------->
-  <section id="view-waiting" class="view panel">
-    <div class="panel-head"><span class="dot amber"></span>REDIRECTING</div>
-    <p class="lead">Opening the sponsored step. Complete it and you will land back here automatically.</p>
-    <div class="bar"><i></i></div>
-  </section>
+      <div id="view-waiting" class="view">
+        <div class="loader" aria-hidden="true"><span></span><span></span><span></span></div>
+        <p class="msg">Opening the sponsored step…</p>
+      </div>
 
-  <!-- result --------------------------------------------------------------->
-  <section id="view-result" class="view panel">
-    <div class="panel-head"><span class="dot"></span>ACCESS GRANTED</div>
-    <div class="keywrap">
-      <code id="key" class="key">DARK-0000000000000</code>
+      <div id="view-result" class="view">
+        <p class="label">Access granted</p>
+        <code id="key" class="key">DARK-0000000000000</code>
+        <button id="copy" class="btn ghost" type="button">Copy key</button>
+        <div class="meta">
+          <span>Valid <b id="m-valid">—</b></span>
+          <span>Hides in <b id="m-reveal">—</b></span>
+        </div>
+      </div>
+
+      <div id="view-error" class="view">
+        <p class="label warn">Couldn&rsquo;t confirm</p>
+        <p id="err-msg" class="msg">The sponsored step was not completed.</p>
+        <button id="retry" class="btn ghost" type="button">Try again</button>
+      </div>
+
+      <div id="view-blocked" class="view">
+        <p class="label danger">Access locked</p>
+        <p class="msg">Too many requests from this connection.</p>
+        <div class="clock" id="block-timer">—</div>
+      </div>
+
     </div>
-    <button id="copy" class="btn ghost" type="button">Copy key</button>
-    <div class="meters">
-      <div class="meter"><span>KEY VALID</span><b id="m-valid">—</b></div>
-      <div class="meter"><span>HIDES IN</span><b id="m-reveal">—</b></div>
+
+    <div class="trust">
+      <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+        <path fill="currentColor" d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/>
+      </svg>
+      <span>Keys are generated and verified on the server</span>
     </div>
-    <p class="fine">Copy the key now. It is hidden when the timer ends, but stays valid for 24 hours.</p>
+
+    <footer class="foot">
+      <a class="credit" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Telegram<span>@darkff62</span></a>
+      <a class="policy" href="/policy">Policy</a>
+    </footer>
   </section>
-
-  <!-- error ---------------------------------------------------------------->
-  <section id="view-error" class="view panel">
-    <div class="panel-head warn"><span class="dot red"></span>COULDN&rsquo;T CONFIRM</div>
-    <p class="lead" id="err-msg">The sponsored step was not completed.</p>
-    <button id="retry" class="btn" type="button">Try again</button>
-    <p class="fine">Complete the full sponsored step, then let the page return here on its own.</p>
-  </section>
-
-  <!-- blocked -------------------------------------------------------------->
-  <section id="view-blocked" class="view panel">
-    <div class="panel-head danger"><span class="dot red"></span>ACCESS LOCKED</div>
-    <p class="lead">Too many requests from this connection. Access is locked for a short while.</p>
-    <div class="lock"><span>UNLOCKS IN</span><b id="block-timer">—</b></div>
-    <p class="fine">This lock is applied on the server using your public IP.</p>
-  </section>
-
-  <footer class="foot">
-    <span>§</span>
-    <a href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Telegram</a>
-    <span class="sep">·</span>
-    <span id="foot-note">DARK GHOST</span>
-  </footer>
-
 </main>
 
 <script id="boot" type="application/json">{{ boot|tojson }}</script>

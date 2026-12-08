@@ -22,46 +22,15 @@
   }
 
   var ERR = {
-    unconfirmed: "You returned too quickly, so the sponsored step could not be confirmed. Complete the full step and let the page bring you back on its own.",
-    used: "This link was already used. Start again to generate a new key.",
-    expired: "This link expired. Start again to generate a new key.",
-    invalid: "This request came from a different browser than the one that started. Start again in the same browser.",
-    limit: "You have reached the daily limit. Access from this connection is locked for a while."
+    unconfirmed: "You came back too quickly, so the sponsored step couldn\u2019t be confirmed. Complete the full step and let the page return here on its own.",
+    used: "That link was already used. Start again for a new key.",
+    expired: "That link expired. Start again for a new key.",
+    invalid: "This came from a different browser than the one that started. Start again in the same browser.",
+    limit: "You reached the daily limit. Access from this connection is locked for a while.",
+    not_configured: "No sponsored link is configured yet.",
+    shortener: "The sponsored link is temporarily unavailable. Try again."
   };
 
-  /* ---- matrix rain -------------------------------------------------------- */
-  (function rain() {
-    var c = $("#rain"); if (!c || !c.getContext) return;
-    var ctx = c.getContext("2d");
-    var chars = "DARKGHOST0123456789ABCDEF".split("");
-    var cols, drops, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    function size() {
-      c.width = Math.floor(window.innerWidth * dpr);
-      c.height = Math.floor(window.innerHeight * dpr);
-      cols = Math.ceil(window.innerWidth / 16);
-      drops = new Array(cols).fill(0).map(function () { return Math.random() * -40; });
-    }
-    size();
-    window.addEventListener("resize", size);
-    ctx.scale(dpr, dpr);
-    function tick() {
-      ctx.fillStyle = "rgba(5,7,10,0.09)";
-      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
-      ctx.font = "15px 'IBM Plex Mono', monospace";
-      for (var i = 0; i < cols; i++) {
-        var t = chars[(Math.random() * chars.length) | 0];
-        var x = i * 16, y = drops[i] * 18;
-        ctx.fillStyle = Math.random() < 0.06 ? "rgba(180,255,210,0.85)" : "rgba(0,255,65,0.55)";
-        ctx.fillText(t, x, y);
-        if (y > window.innerHeight && Math.random() > 0.975) drops[i] = 0;
-        drops[i] += 0.6;
-      }
-      requestAnimationFrame(tick);
-    }
-    tick();
-  })();
-
-  /* ---- formatting --------------------------------------------------------- */
   function fmtSpan(sec) {
     sec = Math.max(0, Math.floor(sec));
     var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
@@ -72,49 +41,27 @@
   }
   function fmtClock(sec) {
     sec = Math.max(0, Math.floor(sec));
-    var m = Math.floor(sec / 60), s = sec % 60;
-    return m + ":" + String(s).padStart(2, "0");
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
   }
 
-  /* ---- hud ---------------------------------------------------------------- */
-  var resetLeft = state.reset_in || 0;
-  function paintHud() {
-    if ($("#hud-ip")) $("#hud-ip").textContent = state.ip || "—";
-    if ($("#hud-used")) $("#hud-used").textContent = (state.used != null ? state.used : "—") + " / " + (state.limit != null ? state.limit : "—");
-    if ($("#hud-reset")) $("#hud-reset").textContent = state.ip ? fmtSpan(resetLeft) : "—";
-  }
-  paintHud();
-
-  /* ---- timers ------------------------------------------------------------- */
   var timers = [];
-  function clearTimers() { timers.forEach(clearInterval); timers = []; }
-
-  function startResetClock() {
-    if (state.ip == null) return;
-    var t = setInterval(function () {
-      resetLeft = Math.max(0, resetLeft - 1);
-      paintHud();
-      if (resetLeft === 0) { clearInterval(t); refreshState(); }
-    }, 1000);
-    timers.push(t);
-  }
+  function track(t) { timers.push(t); return t; }
 
   function startBlockClock(seconds) {
     var left = Math.max(0, Math.floor(seconds));
-    function paint() { if ($("#block-timer")) $("#block-timer").textContent = fmtClock(left); }
+    var el = $("#block-timer");
+    var paint = function () { if (el) el.textContent = fmtClock(left); };
     paint();
-    var t = setInterval(function () {
+    track(setInterval(function () {
       left = Math.max(0, left - 1);
       paint();
-      if (left === 0) { clearInterval(t); location.reload(); }
-    }, 1000);
-    timers.push(t);
+      if (left === 0) location.reload();
+    }, 1000));
   }
 
-  /* ---- result view -------------------------------------------------------- */
   function decode(el, final) {
-    var lockAt = 0, start = performance.now(), dur = 1100;
-    function frame(now) {
+    var start = performance.now(), dur = 1000;
+    (function frame(now) {
       var p = Math.min(1, (now - start) / dur);
       var lock = Math.floor(p * final.length);
       var out = "";
@@ -125,31 +72,26 @@
       }
       el.textContent = out;
       if (p < 1) requestAnimationFrame(frame); else el.textContent = final;
-    }
-    requestAnimationFrame(frame);
+    })(performance.now());
   }
 
   function renderResult(key, keyLeft, revealLeft) {
     show("result");
-    var el = $("#key");
-    if (el) decode(el, key);
-
-    var kl = Math.max(0, keyLeft || 0);
-    var rl = Math.max(0, revealLeft || 0);
-    function paint() {
+    if ($("#key")) decode($("#key"), key);
+    var kl = Math.max(0, keyLeft || 0), rl = Math.max(0, revealLeft || 0);
+    var paint = function () {
       if ($("#m-valid")) $("#m-valid").textContent = fmtSpan(kl);
       if ($("#m-reveal")) $("#m-reveal").textContent = fmtClock(rl);
-    }
+    };
     paint();
-    var t = setInterval(function () {
+    track(setInterval(function () {
       kl = Math.max(0, kl - 1); rl = Math.max(0, rl - 1); paint();
-      if (rl === 0) { clearInterval(t); location.href = "/"; }
-    }, 1000);
-    timers.push(t);
+      if (rl === 0) location.href = "/";
+    }, 1000));
 
     var copy = $("#copy");
     if (copy) copy.addEventListener("click", function () {
-      var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy key"; }, 1600); };
+      var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy key"; }, 1500); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(key).then(done, function () { fallback(key, done); });
       } else { fallback(key, done); }
@@ -163,64 +105,33 @@
     document.body.removeChild(ta);
   }
 
-  /* ---- start / continue --------------------------------------------------- */
   function renderError(reason) {
-    var msg = ERR[reason] || "The sponsored step could not be confirmed. Complete the full step and return.";
-    if ($("#err-msg")) $("#err-msg").textContent = msg;
-    var head = $("#view-error .panel-head");
-    if (head) head.innerHTML = '<span class="dot red"></span>' + (reason === "unconfirmed" ? "COULDN\u2019T CONFIRM" : "TRY AGAIN");
+    if ($("#err-msg")) $("#err-msg").textContent = ERR[reason] || ERR.expired;
     show("error");
   }
 
   function doStart() {
     var btn = $("#continue");
-    if (btn) { btn.disabled = true; }
+    if (btn) btn.disabled = true;
     fetch("/api/start", { method: "POST", headers: { "Accept": "application/json" } })
       .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
       .then(function (res) {
         var d = res.d || {};
-        if (res.r.ok && d.ok) {
-          show("waiting");
-          setTimeout(function () { location.href = d.url; }, 500);
-          return;
-        }
+        if (res.r.ok && d.ok) { show("waiting"); setTimeout(function () { location.href = d.url; }, 450); return; }
         if (btn) btn.disabled = false;
         if (d.error === "blocked") { show("blocked"); startBlockClock(d.retry_after || 3600); return; }
-        renderError(d.error === "shortener" ? "unconfirmed" : d.error);
+        renderError(d.error);
       })
-      .catch(function () {
-        if (btn) btn.disabled = false;
-        renderError("expired");
-      });
+      .catch(function () { if (btn) btn.disabled = false; renderError("shortener"); });
   }
 
-  /* ---- state refresh ------------------------------------------------------ */
-  function refreshState() {
-    return fetch("/api/state", { headers: { "Accept": "application/json" } })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d && d.state) { state = d.state; resetLeft = state.reset_in || 0; paintHud(); }
-        return d;
-      }).catch(function () {});
-  }
-
-  /* ---- boot --------------------------------------------------------------- */
   function init() {
     var mode = boot.mode || "idle";
-
     if ($("#continue")) $("#continue").addEventListener("click", doStart);
     if ($("#retry")) $("#retry").addEventListener("click", function () { location.href = "/"; });
-
-    if (mode === "result" && boot.key) {
-      renderResult(boot.key, boot.key_left, boot.reveal_left);
-    } else if (mode === "error") {
-      renderError(boot.reason);
-    } else {
-      show("idle");
-    }
-
-    startResetClock();
-    setInterval(refreshState, 20000);
+    if (mode === "result" && boot.key) renderResult(boot.key, boot.key_left, boot.reveal_left);
+    else if (mode === "error") renderError(boot.reason);
+    else show("idle");
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

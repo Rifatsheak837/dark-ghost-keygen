@@ -246,6 +246,11 @@ def robots():
     return app.response_class("User-agent: *\nDisallow: /\n", mimetype="text/plain")
 
 
+@app.route("/policy")
+def policy():
+    return render_template("policy.html", boot=build_boot("policy", now_ts()))
+
+
 @app.route("/api/state")
 def api_state():
     now = now_ts()
@@ -288,17 +293,16 @@ def api_start():
 
     if ALLOW_DEV_BYPASS:
         short_url, mode = claim_url, "test"
+    elif SHRTFLY_STATIC_URL:
+        # One shared link for everyone (the visitor is matched by their cookie).
+        short_url, mode = SHRTFLY_STATIC_URL, "static"
     elif SHRTFLY_API_KEY:
         short_url, err = shrtfly_shorten(claim_url)
-        if short_url:
-            mode = "shrtfly"
-        elif SHRTFLY_STATIC_URL:
-            log.warning("shrtfly failed (%s); using static link", err)
-            short_url, mode = SHRTFLY_STATIC_URL, "static"
-        else:
+        if not short_url:
             return jsonify({"ok": False, "error": "shortener", "detail": err}), 502
+        mode = "shrtfly"
     else:
-        short_url, mode = SHRTFLY_STATIC_URL, "static"
+        return jsonify({"ok": False, "error": "not_configured"}), 503
 
     log.info("start ip=%s mode=%s", ip, mode)
     return jsonify({

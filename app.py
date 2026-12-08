@@ -71,10 +71,21 @@ REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
 SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_STATIC_URL") or "").strip()
-ALLOW_DEV_BYPASS = (os.environ.get("ALLOW_DEV_BYPASS", "0") == "1")
 PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
 
 store = get_store()
+
+
+@app.after_request
+def harden(resp):
+    """No caching of keys/pages, and a few baseline browser protections."""
+    resp.headers["Cache-Control"] = "no-store, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return resp
 
 _cleanup_lock = threading.Lock()
 _last_cleanup = 0.0
@@ -182,7 +193,7 @@ def state_payload(now):
         "min_confirm": MIN_CONFIRM_SECONDS,
         "reveal": REVEAL_SECONDS,
         "key_ttl": KEY_TTL_SECONDS,
-        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL or ALLOW_DEV_BYPASS),
+        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL),
     }
 
 
@@ -282,7 +293,7 @@ def api_start():
         log.info("blocked ip=%s after %s keys", ip, count)
         return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
 
-    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL or ALLOW_DEV_BYPASS):
+    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL):
         return jsonify({"ok": False, "error": "not_configured"}), 503
 
     cid = secrets.token_urlsafe(18)
@@ -291,9 +302,7 @@ def api_start():
 
     claim_url = external_base() + "/claim?t=" + urllib.parse.quote(cid)
 
-    if ALLOW_DEV_BYPASS:
-        short_url, mode = claim_url, "test"
-    elif SHRTFLY_STATIC_URL:
+    if SHRTFLY_STATIC_URL:
         # One shared link for everyone (the visitor is matched by their cookie).
         short_url, mode = SHRTFLY_STATIC_URL, "static"
     elif SHRTFLY_API_KEY:

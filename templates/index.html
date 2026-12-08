@@ -4,71 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0a0507">
-<title>DARK FF GHOST — Key Generator</title>
+<meta name="theme-color" content="#07080b">
+<title>Darkghost Getkey</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
 </head>
 <body>
-<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
-<div class="scan" aria-hidden="true"></div>
+<div class="aura" aria-hidden="true"></div>
+<div class="beam" aria-hidden="true"></div>
 
-<main class="shell">
-  <section class="card">
-    <div class="holo">
-      <img class="logo" src="{{ url_for('static', filename='logo.jpg') }}" alt="DARK FF GHOST">
+<main class="wrap">
+
+  <header class="head">
+    <div class="mark"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></div>
+    <div class="headtext">
+      <h1>Darkghost Getkey</h1>
+      <p>Complete the verification step to receive your access key.</p>
     </div>
-    <p class="sub">Access key generator</p>
+  </header>
 
+  <div class="metarow">
+    <span>Step 1 of 1</span>
+    <span class="status"><i></i>Secure</span>
+  </div>
+
+  <section class="card">
     <div class="views">
 
       <div id="view-idle" class="view">
-        <button id="continue" class="btn" type="button">Continue</button>
+        <h2>Verification</h2>
+        <p class="body">Finish the sponsored step below. You&rsquo;ll return here automatically to collect your key.</p>
+        <div class="notice">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M12 2l7 3v6c0 4.6-3 8.2-7 9-4-0.8-7-4.4-7-9V5l7-3zm0 2.2L7 6.3V11c0 3.5 2.2 6.4 5 7.1 2.8-.7 5-3.6 5-7.1V6.3l-5-2.1zm-1 4.3h2v5h-2v-5zm0 6.2h2V17h-2v-2.3z"/>
+          </svg>
+          <div>
+            <b>Security notice</b>
+            <span>Automated requests, bots and step-skipping are blocked. Keys obtained this way are revoked.</span>
+          </div>
+        </div>
+        <button id="continue" class="btn" type="button">
+          Continue to step
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M5 12h12.2l-4.6-4.6L14 6l6 6-6 6-1.4-1.4 4.6-4.6H5z"/></svg>
+        </button>
+        <p class="micro">One key per completed step · valid for 24 hours</p>
       </div>
 
       <div id="view-waiting" class="view">
         <div class="loader" aria-hidden="true"><span></span><span></span><span></span></div>
-        <p class="msg">Opening the sponsored step…</p>
+        <p class="body center">Opening the sponsored step…</p>
       </div>
 
       <div id="view-result" class="view">
-        <p class="label">Access granted</p>
-        <code id="key" class="key">DARK-0000000000000</code>
+        <div class="rhead"><span class="dot"></span>Access granted</div>
+        <div class="keybox"><code id="key" class="key">DARK-0000000000000</code></div>
         <button id="copy" class="btn ghost" type="button">Copy key</button>
         <div class="meta">
           <span>Valid <b id="m-valid">—</b></span>
-          <span>Hides in <b id="m-reveal">—</b></span>
+          <span>Hidden in <b id="m-reveal">—</b></span>
         </div>
       </div>
 
       <div id="view-error" class="view">
-        <p class="label warn">Couldn&rsquo;t confirm</p>
-        <p id="err-msg" class="msg">The sponsored step was not completed.</p>
+        <div class="rhead warn"><span class="dot"></span>Couldn&rsquo;t confirm</div>
+        <p id="err-msg" class="body">The sponsored step was not completed.</p>
         <button id="retry" class="btn ghost" type="button">Try again</button>
       </div>
 
       <div id="view-blocked" class="view">
-        <p class="label danger">Access locked</p>
-        <p class="msg">Too many requests from this connection.</p>
+        <div class="rhead danger"><span class="dot"></span>Access locked</div>
+        <p class="body">Too many requests from this connection.</p>
         <div class="clock" id="block-timer">—</div>
       </div>
 
     </div>
-
-    <div class="trust">
-      <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-        <path fill="currentColor" d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/>
-      </svg>
-      <span>Keys are generated and verified on the server</span>
-    </div>
-
-    <footer class="foot">
-      <a class="credit" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Telegram<span>@darkff62</span></a>
-      <a class="policy" href="/policy">Policy</a>
-    </footer>
   </section>
+
+  <div class="trustrow">
+    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+      <path fill="currentColor" d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/>
+    </svg>
+    <span>Keys are issued and verified on the server</span>
+  </div>
+
+  <footer class="foot">
+    <a class="tg" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Telegram <span>@darkff62</span></a>
+    <a class="policy" href="/policy">Policy</a>
+  </footer>
+
 </main>
 
 <script id="boot" type="application/json">{{ boot|tojson }}</script>

@@ -27,6 +27,11 @@ valid for 24 hours and are purged from the store once expired.
 - A return in **under 30 seconds** is treated as an ad-skip: no key, and the
   challenge is burned so reloading the link cannot pass it.
 - The key is displayed for **5 minutes**, then the site returns to the start.
+- **No bypass.** There is no test, owner or admin path that issues a key. Every
+  key needs a fresh, single-use challenge. `/stats` is read-only (counts), it
+  cannot mint keys.
+- Responses are sent with `Cache-Control: no-store`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
 
 ## Client IP
 

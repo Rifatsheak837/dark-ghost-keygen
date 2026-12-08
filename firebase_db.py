@@ -206,7 +206,7 @@ class Firebase:
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             try:
-                with urllib.request.urlopen(req, timeout=15) as resp:
+                with urllib.request.urlopen(req, timeout=10) as resp:
                     out = json.loads(resp.read().decode("utf-8", "replace"))
             except Exception as exc:  # noqa: BLE001
                 raise FirebaseError("could not get access token") from exc
@@ -218,7 +218,7 @@ class Firebase:
             return token
 
     # requests -------------------------------------------------------------- #
-    def _call(self, method, path, payload=None, timeout=12):
+    def _call(self, method, path, payload=None, timeout=8):
         if not self.enabled:
             raise FirebaseError("firebase is not enabled")
         url = "%s/%s.json" % (self.db_url, path.strip("/"))
@@ -243,22 +243,27 @@ class Firebase:
 
     # public API ------------------------------------------------------------ #
     def issue(self, key, now, expires_at):
-        """Create the key for the app and verify it landed."""
+        """Create the key for the app and verify it landed.
+
+        The app record and our expiry record are written in one atomic
+        multi-path update, so a key can never exist without an expiry. One
+        read then verifies what the database actually stored.
+        """
         record = {"resellerName": self.reseller, "status": "active", "access": self.access}
-        self._call("PUT", "%s/%s" % (self.key_path, key), record)
+        self._call("PATCH", "", {
+            "%s/%s" % (self.key_path, key): record,
+            "%s/%s" % (self.issued_path, key): {
+                "createdAt": int(now),
+                "expiresAt": int(expires_at),
+            },
+        })
         back = self._call("GET", "%s/%s" % (self.key_path, key))
         if not isinstance(back, dict) or back.get("status") != "active":
-            raise FirebaseError("key write did not verify")
-        try:
-            self._call("PUT", "%s/%s" % (self.issued_path, key),
-                       {"createdAt": int(now), "expiresAt": int(expires_at)})
-        except FirebaseError:
-            # Do not leave a key in the app that we cannot expire later.
             try:
-                self._call("DELETE", "%s/%s" % (self.key_path, key))
+                self.revoke(key)
             except FirebaseError:
-                log.error("could not roll back a key after index failure")
-            raise
+                log.error("could not roll back an unverified key")
+            raise FirebaseError("key write did not verify")
         return True
 
     def revoke(self, key):
@@ -293,10 +298,17 @@ class Firebase:
             self.revoke(key)
 
     def cleanup(self, now):
-        """Retire keys whose hour is over. Returns how many were removed."""
+        """Retire keys whose hour is over in a few batched writes.
+
+        All expired keys go into one multi-path update (chunks of 200) instead
+        of two HTTP calls per key, so a busy hour does not turn cleanup into a
+        long chain of requests.
+        """
         tracked = self._call("GET", self.issued_path)
         if not isinstance(tracked, dict):
             return 0
+
+        updates = {}
         removed = 0
         for key, meta in list(tracked.items()):
             try:
@@ -305,9 +317,19 @@ class Firebase:
                 expires_at = 0
             if expires_at > now:
                 continue
+            if self.expire_mode == "inactive":
+                updates["%s/%s/status" % (self.key_path, key)] = "inactive"
+            else:
+                updates["%s/%s" % (self.key_path, key)] = None
+            updates["%s/%s" % (self.issued_path, key)] = None
+            removed += 1
+
+        items = list(updates.items())
+        for start in range(0, len(items), 200):
+            chunk = dict(items[start:start + 200])
             try:
-                self.expire(key)
-                removed += 1
+                # Relative multi-path update at the database root.
+                self._call("PATCH", "", chunk)
             except FirebaseError:
-                log.warning("could not expire key from firebase")
+                log.warning("could not retire a batch of expired keys")
         return removed

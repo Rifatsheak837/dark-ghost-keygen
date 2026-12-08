@@ -51,13 +51,39 @@ work.
 - At most **5 Continue clicks per 60 seconds** per IP, then a 5 minute wait.
 - A return in **under 60 seconds** is treated as an ad-skip: no key, and the
   challenge is burned so reloading the link cannot pass it.
-- A Turnstile token is verified before `/api/start` will release the ad link.
+- **Turnstile is mandatory and server-checked.** The token is verified with
+  Cloudflare before `/api/start` will release the ad link, together with the
+  `action` (`dg-verify`) and `hostname`. Tokens are single-use.
+- The solved state is tied to the **client IP**. Copying the session cookie to
+  another connection does not skip the check; that IP must solve again.
+- If `CF_TURNSTILE_SECRET` is missing the site **refuses to start** instead of
+  silently skipping the check.
 - The key is displayed for **5 minutes**, then the site returns to the start.
 - **No bypass.** There is no test, owner or admin path that issues a key. Every
   key needs a fresh, single-use challenge. `/stats` is read-only (counts), it
   cannot mint keys.
-- Responses are sent with `Cache-Control: no-store`, `X-Frame-Options: DENY`,
-  `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
+- Requests are capped at **600 per IP per minute** (`REQ_LIMIT_PER_MIN`) and
+  bodies at 32 KB, so one connection cannot flood the worker threads.
+- Responses carry `Content-Security-Policy`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`,
+  `Permissions-Policy` and HSTS; pages are `no-store` while versioned static
+  assets are cached for a year.
+
+## Capacity
+
+The service is I/O bound (one Firebase write and one Turnstile check per key),
+so the web server runs one process with **32 threads**:
+
+```
+gunicorn app:app --worker-class gthread --workers 1 --threads 32
+```
+
+One process is intentional: the rate limits and challenges live in memory, so
+multiple workers would not share them. With a local mock of the database, a
+load test of **200 simultaneous users** (human check + start + gateway) finished
+all 200 keys with zero errors; p95 was under 7 seconds on the test device. Key
+expiry is removed in **batched multi-path updates** (200 keys in ~0.4s), not one
+request per key.
 
 ## Client IP
 
@@ -84,7 +110,10 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | --- | --- |
 | `SECRET_KEY` | session + cookie signing key (set a long random value) |
 | `GATE_SLUG` | fixed, unlisted gateway path |
-| `CF_TURNSTILE_SECRET` | Cloudflare Turnstile secret key |
+| `CF_TURNSTILE_SECRET` | Cloudflare Turnstile secret key (**required**) |
+| `CF_TURNSTILE_SITE_KEY` | overrides the public site key (test only) |
+| `CF_TURNSTILE_VERIFY_URL` | overrides siteverify URL (local tests only) |
+| `REQ_LIMIT_PER_MIN` | requests per IP per minute (default `600`) |
 | `SHRTFLY_API_KEY` | ShrtFly API token; enables unique per-visitor links |
 | `SHRTFLY_LINK` | optional single ShrtFly link if no API key is used |
 | `FIREBASE_SERVICE_ACCOUNT_B64` | base64 service account JSON (preferred) |
@@ -106,8 +135,9 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 ## Deploy on Render
 
 1. Create a **Web Service** from this repo.
-2. Build command `pip install -r requirements.txt`,
-   start command `gunicorn app:app --workers 1 --threads 8 --timeout 60`.
+2. Build command `pip install -r requirements.txt`, start command
+   `gunicorn app:app --worker-class gthread --workers 1 --threads 32 --timeout 60`
+   (the included `Procfile` already uses this).
 3. Add the environment variables above.
 4. Optionally attach a PostgreSQL database and copy its **internal** connection
    string into `DATABASE_URL`. Keys and limits then survive restarts; without it

@@ -56,6 +56,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=(os.environ.get("COOKIE_SECURE", "1") != "0"),
     PERMANENT_SESSION_LIFETIME=_int_env("SESSION_DAYS", 30) * 86400,
+    MAX_CONTENT_LENGTH=32 * 1024,
 )
 
 BRAND_NAME = os.environ.get("BRAND_NAME", "DARK GHOST")
@@ -74,6 +75,20 @@ SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
 SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9bddm").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
 TURNSTILE_SECRET_KEY = (os.environ.get("CF_TURNSTILE_SECRET") or "").strip()
+# Tokens are bound to this action, so a token minted for anything else is
+# rejected even if it was solved on our site key.
+TURNSTILE_ACTION = "dg-verify"
+TURNSTILE_VERIFY_URL = (
+    os.environ.get("CF_TURNSTILE_VERIFY_URL") or "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+).strip()
+TURNSTILE_REQUIRED = bool(TURNSTILE_SITE_KEY)
+# Public Cloudflare test secrets never reach production; they return dummy
+# tokens, so the action/hostname fields are not present for them.
+TURNSTILE_TEST_SECRETS = {
+    "1x0000000000000000000000000000000AA",
+    "2x0000000000000000000000000000000AA",
+    "3x0000000000000000000000000000000AA",
+}
 PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
 
 # Random, unlisted path the ad link returns to. It is never rendered in the UI.
@@ -89,14 +104,74 @@ firebase = Firebase()
 
 @app.after_request
 def harden(resp):
-    """No caching of keys/pages, and a few baseline browser protections."""
-    resp.headers["Cache-Control"] = "no-store, max-age=0"
-    resp.headers["Pragma"] = "no-cache"
+    """No caching of keys/pages, long cache for versioned assets, and browser
+    protections that do not depend on the UI."""
+    if request.path.startswith("/static/"):
+        # Every asset URL carries ?v=, so a year of caching is safe and keeps
+        # repeat visits from touching the server.
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        resp.headers["Cache-Control"] = "no-store, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' https://challenges.cloudflare.com; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data:; "
+        "connect-src 'self' https://challenges.cloudflare.com; "
+        "frame-src https://challenges.cloudflare.com; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
+    if request.is_secure or (request.headers.get("X-Forwarded-Proto") or "").lower() == "https":
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return resp
+
+
+# A cheap first line of defence: cap requests per IP per minute so a flood from
+# one connection cannot occupy the worker threads needed by everyone else.
+REQ_LIMIT = _int_env("REQ_LIMIT_PER_MIN", 600)
+_req_lock = threading.Lock()
+_req_hits = {}
+_last_req_prune = 0.0
+
+
+def request_allowed(ip, now):
+    global _last_req_prune
+    with _req_lock:
+        if now - _last_req_prune > 300:
+            cutoff = now - 120
+            for key in [k for k, v in _req_hits.items() if v[0] < cutoff]:
+                _req_hits.pop(key, None)
+            _last_req_prune = now
+        start, count = _req_hits.get(ip, (now, 0))
+        if now - start >= 60:
+            start, count = now, 0
+        count += 1
+        _req_hits[ip] = (start, count)
+        return count <= REQ_LIMIT
+
+
+@app.before_request
+def throttle():
+    path = request.path
+    if path.startswith("/static/") or path in ("/health", "/robots.txt"):
+        return None
+    if request_allowed(client_ip(request), now_ts()):
+        return None
+    if path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "rate", "retry_after": 30}), 429
+    return app.response_class(
+        "Too many requests\n",
+        status=429,
+        mimetype="text/plain",
+        headers={"Retry-After": "30"},
+    )
 
 _cleanup_lock = threading.Lock()
 _last_cleanup = 0.0
@@ -231,9 +306,23 @@ def return_is_legit():
     return True, "no-referer"
 
 
+def client_human(ip, now):
+    """True only for the same IP that solved Turnstile.
+
+    The session cookie is signed but can still be copied. Tying the solved
+    state to the client IP means a shared cookie cannot be replayed from other
+    connections to skip the check.
+    """
+    return (
+        bool(TURNSTILE_SECRET_KEY)
+        and session.get("human_until", 0) > now
+        and session.get("human_ip") == ip
+    )
+
+
 def turnstile_verify(token, ip):
     if not TURNSTILE_SECRET_KEY:
-        return True
+        return False
     if not token:
         return False
     payload = urllib.parse.urlencode({
@@ -242,7 +331,7 @@ def turnstile_verify(token, ip):
         "remoteip": ip,
     }).encode("utf-8")
     req = urllib.request.Request(
-        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        TURNSTILE_VERIFY_URL,
         data=payload,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
@@ -252,7 +341,15 @@ def turnstile_verify(token, ip):
     except Exception:  # noqa: BLE001
         log.exception("turnstile verify failed")
         return False
-    return bool(out.get("success"))
+    if not out.get("success"):
+        return False
+    if TURNSTILE_SECRET_KEY in TURNSTILE_TEST_SECRETS:
+        return True
+    if out.get("action") != TURNSTILE_ACTION:
+        return False
+    host = (out.get("hostname") or "").lower()
+    mine = (request.host or "").lower().split(":")[0]
+    return host == mine
 
 
 def rate_snapshot(ip, now):
@@ -266,7 +363,6 @@ def state_payload(now):
     ip = client_ip(request)
     window_start, count, blocked_until = rate_snapshot(ip, now)
     return {
-        "ip": ip,
         "limit": DAILY_LIMIT,
         "used": min(count, DAILY_LIMIT),
         "remaining": max(0, DAILY_LIMIT - count),
@@ -277,7 +373,8 @@ def state_payload(now):
         "reveal": REVEAL_SECONDS,
         "key_ttl": KEY_TTL_SECONDS,
         "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL)
-        and not (firebase.configured and not firebase.enabled),
+        and not (firebase.configured and not firebase.enabled)
+        and (bool(TURNSTILE_SECRET_KEY) or not TURNSTILE_REQUIRED),
     }
 
 
@@ -287,7 +384,7 @@ def build_boot(mode, now, **extra):
         "brand": {"name": BRAND_NAME, "telegram": BRAND_TELEGRAM},
         "state": state_payload(now),
         "turnstile_site_key": TURNSTILE_SITE_KEY,
-        "human": bool(TURNSTILE_SECRET_KEY and session.get("human_until", 0) > now),
+        "human": client_human(client_ip(request), now),
     }
     boot.update(extra)
     return boot
@@ -371,7 +468,7 @@ def api_state():
     maybe_cleanup(now)
     device = get_device()
     reveal = session.get("reveal")
-    payload = {"ok": True, "state": state_payload(now), "device": device[:8]}
+    payload = {"ok": True, "state": state_payload(now)}
     if reveal and now < reveal.get("reveal_until", 0):
         payload["key"] = reveal["key"]
         payload["key_left"] = max(0, reveal["expires_at"] - now)
@@ -385,13 +482,16 @@ def api_human():
     now = now_ts()
     ip = client_ip(request)
     if not TURNSTILE_SECRET_KEY:
-        session["human_until"] = now + 1800
-        return jsonify({"ok": True, "until": now + 1800})
+        # The site key is always configured, so a missing secret is a broken
+        # deployment. Never report success without a real check.
+        log.error("human check refused: CF_TURNSTILE_SECRET is not set")
+        return jsonify({"ok": False, "error": "not_configured"}), 503
     data = request.get_json(silent=True) or {}
     token = (data.get("token") or "").strip()
     if not turnstile_verify(token, ip):
         return jsonify({"ok": False, "error": "turnstile"}), 403
     session["human_until"] = now + 1800
+    session["human_ip"] = ip
     session.permanent = True
     return jsonify({"ok": True, "until": now + 1800})
 
@@ -405,12 +505,17 @@ def api_start():
 
     data = request.get_json(silent=True) or {}
     token = (data.get("token") or "").strip()
-    if TURNSTILE_SECRET_KEY and session.get("human_until", 0) <= now:
+    if not TURNSTILE_SECRET_KEY:
+        log.error("start refused: CF_TURNSTILE_SECRET is not set")
+        return jsonify({"ok": False, "error": "not_configured"}), 503
+    if not client_human(ip, now):
         # One token is checked when the visitor first needs the ad link, then
-        # the session is marked human so later clicks do not need a new one.
+        # the session is marked human (for the same IP) so later clicks do not
+        # need a new one. A copied cookie from another IP is rejected here.
         if not turnstile_verify(token, ip):
             return jsonify({"ok": False, "error": "turnstile"}), 403
         session["human_until"] = now + 1800
+        session["human_ip"] = ip
         session.permanent = True
 
     # Anti-spam on the button itself: at most 5 clicks in 60s, then a 5 min wait.
@@ -455,7 +560,7 @@ def api_start():
         dest = external_base() + "/g/" + GATE_SLUG
         short_url, err = shrtfly_shorten(dest)
         if not short_url:
-            return jsonify({"ok": False, "error": "shortener", "detail": err}), 502
+            return jsonify({"ok": False, "error": "shortener"}), 502
         mode = "shrtfly"
 
     log.info("start ip=%s mode=%s", ip, mode)

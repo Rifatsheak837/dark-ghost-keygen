@@ -1,1 +1,1 @@
-web: gunicorn app:app --workers 1 --threads 8 --timeout 60
+web: gunicorn app:app --worker-class gthread --workers 1 --threads 32 --timeout 60 --graceful-timeout 20 --keep-alive 5 --max-requests 5000 --max-requests-jitter 500 --backlog 2048

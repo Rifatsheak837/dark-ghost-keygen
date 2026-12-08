@@ -141,6 +141,7 @@
     if (tsWidget !== null) { try { window.turnstile.reset(tsWidget); } catch (e) {} return; }
     tsWidget = window.turnstile.render(el, {
       sitekey: TURNSTILE_KEY,
+      action: "dg-verify",
       theme: "dark",
       callback: onToken,
       "expired-callback": function () { tsToken = ""; humanOK = false; },

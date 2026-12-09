@@ -280,26 +280,35 @@ def shrtfly_shorten(destination):
     return None, last
 
 
-SHORTENER_HOSTS = ("shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net")
+# Recognised ad/shortener hosts. Only used as a fallback when a browser does
+# not send Sec-Fetch-Site, so a change of landing domain cannot lock visitors
+# out of a legitimate return.
+SHORTENER_HOSTS = ("shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net", "napmap.net")
 
 
 def return_is_legit():
-    """Check that the gateway was reached by navigating from the ad/link flow.
+    """Check that the gateway was reached by returning from the ad step.
 
-    Typing the URL straight into the address bar sends ``Sec-Fetch-Site: none``;
-    a real return is a cross-site navigation. If a Referer is present it must be
-    the shortener or our own site. Absent headers are allowed so normal mobile
-    browsers are never locked out, but the typed-URL shortcut is rejected.
+    ``Sec-Fetch-Site`` is the reliable signal: a real ad return is a navigation
+    from another site (``cross-site``), a typed URL or bookmark is ``none``,
+    and a shortcut from our own page is ``same-origin``. The Referer host is
+    only a fallback for browsers that omit the header, so the check does not
+    depend on whichever domain the ad network uses this week.
     """
     site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+    ref = (request.headers.get("Referer") or "").strip()
+    host = (urllib.parse.urlparse(ref).hostname or "").lower() if ref else ""
+    mine = (request.host or "").lower().split(":")[0]
+
     if site == "none":
         return False, "direct"
-    ref = (request.headers.get("Referer") or "").strip()
-    if ref:
-        host = (urllib.parse.urlparse(ref).hostname or "").lower()
-        mine = (request.host or "").lower().split(":")[0]
+    if site == "same-origin" and (not host or host == mine):
+        return False, "self"
+    if site in ("cross-site", "same-site"):
+        return True, "cross-site"
+    if host:
         if host == mine:
-            return True, "self"
+            return False, "self"
         if any(h in host for h in SHORTENER_HOSTS):
             return True, "shortener"
         return False, "referer"
@@ -578,8 +587,9 @@ def gateway(slug):
 
     legit, why = return_is_legit()
     if not legit:
-        log.info("gateway blocked (%s) ip=%s", why, ip)
-        session["error"] = "invalid"
+        ref = (request.headers.get("Referer") or "-")[:80]
+        log.info("gateway blocked (%s) ip=%s ref=%s", why, ip, ref)
+        session["error"] = "return"
         return redirect("/")
 
     cid = session.get("pending")

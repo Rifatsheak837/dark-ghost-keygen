@@ -32,6 +32,7 @@
     used: "That link was already used. Start again for a new key.",
     expired: "That link expired. Start again for a new key.",
     invalid: "This came from a different browser than the one that started. Start again in the same browser.",
+    "return": "Finish the sponsored step and let it return you here automatically, then try again.",
     limit: "You reached the daily limit. Access from this connection is locked for a while.",
     not_configured: "No sponsored link is configured yet.",
     shortener: "The sponsored link is temporarily unavailable. Try again.",

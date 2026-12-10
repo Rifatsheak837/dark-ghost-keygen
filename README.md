@@ -29,8 +29,11 @@ for **12 hours**. At the end of that time the server retires it in Firebase
 The key list lives in the app database under `userinfo/<KEY>`:
 
 ```json
-{ "resellerName": "DARKGHOST GETKEY", "status": "active", "access": "1" }
+{ "resellerName": "DARKGHOST GETKEY", "status": "active", "access": "1", "validity": "10-12-2026 20:19" }
 ```
+
+`validity` is the expiry in UTC as `DD-MM-YYYY HH:MM`, the format the game client
+and WebUI already parse.
 
 A private sibling node, `darkghost/issued/<KEY>`, stores `createdAt` and
 `expiresAt` so keys still expire after a restart even if the local store was

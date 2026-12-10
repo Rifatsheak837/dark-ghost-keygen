@@ -249,7 +249,13 @@ class Firebase:
         multi-path update, so a key can never exist without an expiry. One
         read then verifies what the database actually stored.
         """
-        record = {"resellerName": self.reseller, "status": "active", "access": self.access}
+        record = {
+            "resellerName": self.reseller,
+            "status": "active",
+            "access": self.access,
+            # The game client and WebUI parse this exact format and expect UTC.
+            "validity": time.strftime("%d-%m-%Y %H:%M", time.gmtime(int(expires_at))),
+        }
         self._call("PATCH", "", {
             "%s/%s" % (self.key_path, key): record,
             "%s/%s" % (self.issued_path, key): {

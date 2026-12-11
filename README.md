@@ -54,6 +54,11 @@ work.
 - At most **5 Continue clicks per 60 seconds** per IP, then a 5 minute wait.
 - A return in **under 30 seconds** is treated as an ad-skip: no key, and the
   challenge is burned so reloading the link cannot pass it.
+- A gateway return is only accepted when its **Referer is a known ad/shortener
+  host** (`napmap.net`, `shrinkme.io`, `shrinki.cc`, … or `GATE_REFERER_HOSTS`).
+  Typed URLs, headerless opens, unknown referers and navigation from our own
+  page are rejected — this blocks link-resolver/bypass bots that hand out the
+  destination URL.
 - **Turnstile is mandatory and server-checked.** The token is verified with
   Cloudflare before `/api/start` will release the ad link, together with the
   `action` (`dg-verify`) and `hostname`. Tokens are single-use.
@@ -139,6 +144,7 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `ADMIN_TOKEN` | token for `/stats` |
 | `BRAND_TELEGRAM` | footer link (default `https://t.me/darkff62`) |
 | `GATE_MIN_SECONDS` | minimum flow time (default `30`) |
+| `GATE_REFERER_HOSTS` | extra allowed return hosts, comma separated |
 | `REVEAL_SECONDS` | how long the key stays on screen (default `300`) |
 | `DAILY_LIMIT` / `BLOCK_SECONDS` / `KEY_TTL_SECONDS` | rate + key rules |
 

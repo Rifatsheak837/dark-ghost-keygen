@@ -329,23 +329,31 @@ def shrtfly_shorten(destination):
     return None, last
 
 
-# Recognised ad/shortener hosts. Only used as a fallback when a browser does
-# not send Sec-Fetch-Site, so a change of landing domain cannot lock visitors
-# out of a legitimate return.
-SHORTENER_HOSTS = (
+# Hosts a real ad return is allowed to come from. This is the verification:
+# without one of these referers the gateway refuses to issue a key.
+DEFAULT_REFERER_HOSTS = (
     "shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net", "napmap.net",
-    "shrinkme.io", "shrinki.cc", "shrinke.me", "shrinkme.in",
+    "shrinkme.io", "shrinki.cc", "shrinke.me", "shrinkme.click", "themezon.net",
 )
+# Extra hosts can be added without a deploy: GATE_REFERER_HOSTS="a.com,b.com"
+GATE_REFERER_HOSTS = tuple(dict.fromkeys(
+    DEFAULT_REFERER_HOSTS
+    + tuple(
+        h.strip().lower()
+        for h in (os.environ.get("GATE_REFERER_HOSTS") or "").split(",")
+        if h.strip()
+    )
+))
 
 
 def return_is_legit():
     """Check that the gateway was reached by returning from the ad step.
 
-    ``Sec-Fetch-Site`` is the reliable signal: a real ad return is a navigation
-    from another site (``cross-site``), a typed URL or bookmark is ``none``,
-    and a shortcut from our own page is ``same-origin``. The Referer host is
-    only a fallback for browsers that omit the header, so the check does not
-    depend on whichever domain the ad network uses this week.
+    A return is only trusted when it carries a Referer from a known ad/shortener
+    host. Typed URLs (``Sec-Fetch-Site: none``), navigation from our own page,
+    unknown referers and headerless opens are all rejected. Headerless opens are
+    exactly what link-resolver/bypass bots and in-app browsers produce, so they
+    must not be accepted.
     """
     site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
     ref = (request.headers.get("Referer") or "").strip()
@@ -354,17 +362,13 @@ def return_is_legit():
 
     if site == "none":
         return False, "direct"
-    if site == "same-origin" and (not host or host == mine):
-        return False, "self"
-    if site in ("cross-site", "same-site"):
-        return True, "cross-site"
     if host:
         if host == mine:
             return False, "self"
-        if any(h in host for h in SHORTENER_HOSTS):
-            return True, "shortener"
+        if any(host == h or host.endswith("." + h) for h in GATE_REFERER_HOSTS):
+            return True, "referer"
         return False, "referer"
-    return True, "no-referer"
+    return False, "no-referer"
 
 
 def client_human(ip, now):
@@ -677,11 +681,12 @@ def gateway(slug):
     ip = client_ip(request)
 
     legit, why = return_is_legit()
+    ref_host = (urllib.parse.urlparse(request.headers.get("Referer") or "").hostname or "-").lower()
     if not legit:
-        ref = (request.headers.get("Referer") or "-")[:80]
-        log.info("gateway blocked (%s) ip=%s ref=%s", why, ip, ref)
+        log.info("gateway blocked (%s) ip=%s ref=%s", why, ip, ref_host)
         session["error"] = "return"
         return redirect("/")
+    log.info("gateway return ok (%s) ip=%s ref=%s", why, ip, ref_host)
 
     cid = session.get("pending")
     row = store.challenge_get(cid) if cid else None

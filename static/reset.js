@@ -15,10 +15,33 @@
     not_configured: "Resets are unavailable right now."
   };
 
+  var hideTimer = null;
+
   function show(kind, text) {
     out.hidden = false;
     out.className = "resetmsg " + kind;
-    out.textContent = text;
+    while (out.firstChild) out.removeChild(out.firstChild);
+    var ic = document.createElement("span");
+    ic.className = "resetmsg-ic";
+    ic.textContent = kind === "ok" ? "\u2713" : (kind === "err" ? "!" : "\u2022");
+    var msg = document.createElement("span");
+    msg.textContent = text;
+    out.appendChild(ic);
+    out.appendChild(msg);
+    out.classList.remove("in", "out");
+    void out.offsetWidth;
+    out.classList.add("in");
+    if (hideTimer) clearTimeout(hideTimer);
+    if (kind !== "info") {
+      hideTimer = setTimeout(function () {
+        out.classList.remove("in");
+        out.classList.add("out");
+        setTimeout(function () {
+          out.hidden = true;
+          out.classList.remove("out");
+        }, 420);
+      }, kind === "ok" ? 4200 : 6000);
+    }
   }
 
   function reset() {

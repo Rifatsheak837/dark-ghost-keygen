@@ -173,11 +173,16 @@ body.shopbody{align-items:flex-start;padding:56px 18px 48px}
 .resetbox input{width:100%;background:#0a0c10;border:1px solid var(--line);border-radius:11px;color:var(--text);font-family:var(--mono);font-size:15px;letter-spacing:1.5px;padding:13px 14px;text-align:center;text-transform:uppercase}
 .resetbox input:focus{outline:none;border-color:rgba(255,59,78,.5);box-shadow:0 0 0 3px rgba(255,59,78,.12)}
 .resetbox .btn{margin-top:12px}
-.resetmsg{margin-top:12px;font-size:12.5px;line-height:1.5;padding:11px 12px;border-radius:10px;border:1px solid var(--line)}
+.resetmsg{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12.5px;line-height:1.45;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:var(--card2);opacity:0;transform:translateY(-6px) scale(.98);transition:opacity .35s ease,transform .35s ease,box-shadow .35s ease}
 .resetmsg[hidden]{display:none}
+.resetmsg.in{opacity:1;transform:none}
+.resetmsg.out{opacity:0;transform:translateY(-6px) scale(.98)}
+.resetmsg-ic{width:20px;height:20px;flex:0 0 20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--text)}
 .resetmsg.info{color:var(--muted)}
-.resetmsg.ok{color:var(--green);border-color:rgba(61,220,151,.3);background:rgba(61,220,151,.06)}
-.resetmsg.err{color:#ff8a90;border-color:rgba(255,59,78,.32);background:rgba(255,59,78,.07)}
+.resetmsg.ok{color:#d9ffe9;border-color:rgba(61,220,151,.35);background:rgba(61,220,151,.08);box-shadow:0 0 30px -10px rgba(61,220,151,.7)}
+.resetmsg.ok .resetmsg-ic{background:rgba(61,220,151,.2);color:var(--green)}
+.resetmsg.err{color:#ffd9dc;border-color:rgba(255,59,78,.35);background:rgba(255,59,78,.09);box-shadow:0 0 30px -10px rgba(255,59,78,.7)}
+.resetmsg.err .resetmsg-ic{background:rgba(255,59,78,.2);color:#ff8a90}
 
 /* living accents */
 .fx-glow{color:var(--fx,#fff)!important;text-shadow:0 0 18px var(--fx),0 0 36px var(--fx);transition:color .2s ease,text-shadow .2s ease}
@@ -190,6 +195,13 @@ body.shopbody{align-items:flex-start;padding:56px 18px 48px}
 .fx-drift{animation:fxdrift 2s ease-in-out}
 @keyframes fxdrift{0%,100%{transform:none}35%{transform:translateY(var(--fxd,-2px)) rotate(-.5deg)}65%{transform:translateY(calc(var(--fxd,-2px) * -1)) rotate(.5deg)}}
 .fx-edge{box-shadow:0 0 0 1px var(--fx),0 0 34px -8px var(--fx),0 18px 44px rgba(0,0,0,.4)!important;transition:box-shadow .3s ease}
+
+/* smooth click feedback */
+.btn,.plan,.action,.pill,.resetbox button{position:relative;overflow:hidden}
+.ripple{position:absolute;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.5),rgba(255,255,255,0) 70%);transform:scale(0);opacity:.9;animation:ripple .62s ease-out forwards}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+.btn:active{transform:translateY(1px) scale(.99)}
+.plan:active,.action:active,.resetbox button:active{transform:scale(.97)}
 
 /* shop / buy page */
 body.shopbody{align-items:flex-start;padding:28px 18px 48px}

@@ -13,7 +13,7 @@ run free on [Render](https://render.com).
 3. The visitor completes the ShrtFly step and lands on an unlisted gateway path
    (`/g/<slug>`, never shown in the UI).
 4. The gateway rejects typed-in navigation, checks the return was not too fast
-   (under 60 seconds means the ads were skipped), then creates the key, writes
+   (under 30 seconds means the ads were skipped), then creates the key, writes
    it to Firebase and verifies the write. Only then is the visitor redirected to
    `/` and shown the key.
 5. `/` shows the key for 5 minutes. The site's own store drops the key at that
@@ -52,7 +52,7 @@ work.
 - Up to **3 keys per day** per public IP.
 - Exceeding the limit **locks that IP for 1 hour**.
 - At most **5 Continue clicks per 60 seconds** per IP, then a 5 minute wait.
-- A return in **under 60 seconds** is treated as an ad-skip: no key, and the
+- A return in **under 30 seconds** is treated as an ad-skip: no key, and the
   challenge is burned so reloading the link cannot pass it.
 - **Turnstile is mandatory and server-checked.** The token is verified with
   Cloudflare before `/api/start` will release the ad link, together with the
@@ -138,7 +138,7 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `PUBLIC_BASE_URL` | public origin, e.g. `https://your-service.onrender.com` |
 | `ADMIN_TOKEN` | token for `/stats` |
 | `BRAND_TELEGRAM` | footer link (default `https://t.me/darkff62`) |
-| `GATE_MIN_SECONDS` | minimum flow time (default `60`) |
+| `GATE_MIN_SECONDS` | minimum flow time (default `30`) |
 | `REVEAL_SECONDS` | how long the key stays on screen (default `300`) |
 | `DAILY_LIMIT` / `BLOCK_SECONDS` / `KEY_TTL_SECONDS` | rate + key rules |
 

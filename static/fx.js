@@ -2,6 +2,26 @@
    feels alive without ever blocking the page. */
 (function () {
   "use strict";
+
+  // Smooth click ripple on every button-like control (works even with
+  // reduced motion, where the ambient effects below stay off).
+  document.addEventListener("pointerdown", function (e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    var el = e.target && e.target.closest
+      ? e.target.closest(".btn,.plan,.action,.pill,.resetbox button")
+      : null;
+    if (!el) return;
+    var box = el.getBoundingClientRect();
+    var size = Math.max(box.width, box.height) * 2;
+    var span = document.createElement("span");
+    span.className = "ripple";
+    span.style.width = span.style.height = size + "px";
+    span.style.left = (e.clientX - box.left - size / 2) + "px";
+    span.style.top = (e.clientY - box.top - size / 2) + "px";
+    el.appendChild(span);
+    setTimeout(function () { span.remove(); }, 650);
+  }, true);
+
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   var COLORS = ["#ff3b4e", "#ff7a45", "#f5b942", "#3ddc97", "#5aa9ff", "#c07bff"];

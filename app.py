@@ -67,7 +67,7 @@ WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 43200)   # a key lives 12h
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
-MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 60)  # return must take >= 60s
+MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
 REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()

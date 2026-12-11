@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=14">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
 </head>
 <body class="shopbody">
 <div class="aura" aria-hidden="true"></div>
@@ -44,7 +44,7 @@
         Reset device
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
       </button>
-      <div class="resetmsg" id="reset-msg" hidden></div>
+      <div class="resetmsg" id="reset-msg" role="status" aria-live="polite" hidden></div>
     </div>
 
     <div class="notice safe">
@@ -64,7 +64,7 @@
 
 </main>
 
-<script src="{{ url_for('static', filename='reset.js') }}?v=1" defer></script>
-<script src="{{ url_for('static', filename='fx.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='reset.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=3" defer></script>
 </body>
 </html>

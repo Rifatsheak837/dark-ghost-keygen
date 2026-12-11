@@ -104,6 +104,9 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `POST /api/human` | verify a Turnstile token once |
 | `POST /api/start` | begin the ad step, returns the shortlink |
 | `GET /g/<slug>` | the ad return gateway; issues a key |
+| `GET /buy` | plans page; the CTA opens Telegram |
+| `GET /reset` | reset a key's device binding |
+| `POST /api/reset` | clears the device fields for a key |
 | `GET /api/verify?key=…` | check whether a key is still valid |
 | `GET /stats?token=…` | admin counters (needs `ADMIN_TOKEN`) |
 
@@ -119,6 +122,10 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `REQ_LIMIT_PER_MIN` | requests per IP per minute (default `600`) |
 | `SHRTFLY_API_KEY` | ShrtFly API token; enables unique per-visitor links |
 | `SHRTFLY_LINK` | optional single ShrtFly link if no API key is used |
+| `SHRINKME_LINK` | second shared ad link, offered alternately |
+| `BUY_TELEGRAM` | Buy-key contact (default `https://t.me/dark_leader65`) |
+| `RESET_DEVICE_FIELDS` | fields cleared on reset (default `devices,device`) |
+| `RESET_LIMIT_PER_HOUR` | device resets allowed per IP per hour (default `10`) |
 | `FIREBASE_SERVICE_ACCOUNT_B64` | base64 service account JSON (preferred) |
 | `FIREBASE_SERVICE_ACCOUNT` | raw service account JSON (fallback) |
 | `FIREBASE_DB_URL` | Realtime Database URL (has a safe default) |

@@ -48,6 +48,15 @@ SCOPES = (
     "https://www.googleapis.com/auth/userinfo.email",
 )
 
+# Fields the game backend writes when a key is first used on a device. Reset
+# clears these so the key can be used on another device. Overridable with
+# RESET_DEVICE_FIELDS (comma separated).
+DEVICE_FIELDS = tuple(
+    f.strip()
+    for f in (os.environ.get("RESET_DEVICE_FIELDS") or "devices,device").split(",")
+    if f.strip()
+)
+
 
 class FirebaseError(RuntimeError):
     """Any failure talking to Firebase. Never contains secret material."""
@@ -302,6 +311,18 @@ class Firebase:
             self._call("DELETE", "%s/%s" % (self.issued_path, key))
         else:
             self.revoke(key)
+
+    def clear_device(self, key):
+        """Remove the device binding(s) from a key so another device can use it."""
+        record = self._call("GET", "%s/%s" % (self.key_path, key))
+        if not isinstance(record, dict):
+            return []
+        present = [field for field in DEVICE_FIELDS if field in record]
+        if not present:
+            return []
+        updates = {"%s/%s/%s" % (self.key_path, key, field): None for field in present}
+        self._call("PATCH", "", updates)
+        return present
 
     def cleanup(self, now):
         """Retire keys whose hour is over in a few batched writes.

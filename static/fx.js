@@ -1,0 +1,80 @@
+/* DARK GHOST — living UI. Random, occasional glow/drift accents so the site
+   feels alive without ever blocking the page. */
+(function () {
+  "use strict";
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  var COLORS = ["#ff3b4e", "#ff7a45", "#f5b942", "#3ddc97", "#5aa9ff", "#c07bff"];
+
+  var GLOW = "[data-fx],.kicker,.micro,.metarow span,.trustrow span,.herochips span,.stats b,.plan em,.plan b,.details dd,.details dt,.details dd a,.checksteps span,.steps b,.steps h4,.foot a,.notice b,.head h1,.sblock h3,.hero h2,.shopbrand b,.resetbox label,.checkout h3,.mockrow .mono,.pill,.status,.license code,.buygo";
+  var MOVE = "[data-fxm],.kicker,.stats,.steps li,.notice,.trustrow,.metarow,.herochips,.planrow,.details,.shophead,.resetbox";
+  var DOTS = ".kicker,.status i,.dot,.pill,.steps b,.mockrow .mono,.checksteps .on";
+  var EDGE = ".card,.mock,.resetbox,.checkout,.stats,.steps li,.sblock";
+
+  function all(selector) {
+    return Array.prototype.slice.call(document.querySelectorAll(selector));
+  }
+  function pick(list) {
+    return list.length ? list[(Math.random() * list.length) | 0] : null;
+  }
+  function color() {
+    return COLORS[(Math.random() * COLORS.length) | 0];
+  }
+  function glow(el, hold) {
+    if (!el) return;
+    el.style.setProperty("--fx", color());
+    el.classList.add("fx-glow");
+    setTimeout(function () { el.classList.remove("fx-glow"); }, hold || 1500);
+  }
+  function dot(el, hold) {
+    if (!el) return;
+    el.style.setProperty("--fx", color());
+    el.classList.add("fx-dot");
+    setTimeout(function () { el.classList.remove("fx-dot"); }, hold || 1800);
+  }
+  function edge(el, hold) {
+    if (!el) return;
+    el.style.setProperty("--fx", color());
+    el.classList.add("fx-edge");
+    setTimeout(function () { el.classList.remove("fx-edge"); }, hold || 1600);
+  }
+
+  var glowPool = all(GLOW);
+  var movePool = all(MOVE);
+  var dotPool = all(DOTS);
+  var edgePool = all(EDGE);
+
+  function pulse() {
+    glow(pick(glowPool));
+    setTimeout(pulse, 3000 + Math.random() * 6000);
+  }
+  function dotPulse() {
+    dot(pick(dotPool));
+    setTimeout(dotPulse, 1500 + Math.random() * 3500);
+  }
+  function drift() {
+    var el = pick(movePool);
+    if (el) {
+      el.style.setProperty("--fxd", (Math.random() * 5 - 2.5).toFixed(1) + "px");
+      el.classList.add("fx-drift");
+      setTimeout(function () { el.classList.remove("fx-drift"); }, 2000);
+    }
+    setTimeout(drift, 14000 + Math.random() * 18000);
+  }
+  function edgePulse() {
+    edge(pick(edgePool));
+    setTimeout(edgePulse, 5000 + Math.random() * 7000);
+  }
+  function wave() {
+    all(".kicker,.plan em,.stats b").forEach(function (el, i) {
+      setTimeout(function () { dot(el, 900); }, i * 110);
+    });
+    setTimeout(wave, 11000 + Math.random() * 9000);
+  }
+
+  setTimeout(pulse, 1500 + Math.random() * 3000);
+  setTimeout(dotPulse, 1000);
+  setTimeout(drift, 12000 + Math.random() * 10000);
+  setTimeout(edgePulse, 3000);
+  setTimeout(wave, 6000 + Math.random() * 4000);
+})();

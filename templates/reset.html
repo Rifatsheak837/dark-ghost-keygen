@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#07080b">
+<title>Reset key — Darkghost Getkey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=14">
+</head>
+<body class="shopbody">
+<div class="aura" aria-hidden="true"></div>
+<div class="beam" aria-hidden="true"></div>
+
+<nav class="topactions" aria-label="Quick actions">
+  <a class="action buy" href="/buy">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M21 11l-8.5-8.5A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .53.21 1.04.59 1.41L11 21a2 2 0 0 0 2.83 0L21 13.83A2 2 0 0 0 21 11zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></svg>
+    Buy key
+  </a>
+  <a class="action" href="/">Home</a>
+</nav>
+
+<main class="wrap shop">
+
+  <header class="shophead">
+    <a class="shopbrand" href="/">
+      <span class="mark sm"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></span>
+      <span><b>Darkghost Getkey</b><i>Reset key</i></span>
+    </a>
+  </header>
+
+  <section class="sblock">
+    <span class="kicker">Reset — 01</span>
+    <h3>Enter your key.</h3>
+    <p>Paste the key exactly as you received it. Clearing is instant and the key keeps its remaining validity.</p>
+
+    <div class="resetbox">
+      <label for="reset-key">Your key</label>
+      <input id="reset-key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DARK-XXXXXXXXXXXXX">
+      <button class="btn" id="reset-go" type="button">
+        Reset device
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+      </button>
+      <div class="resetmsg" id="reset-msg" hidden></div>
+    </div>
+
+    <div class="notice safe">
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 1l8 4v6c0 5.2-3.4 9.3-8 10-4.6-.7-8-4.8-8-10V5l8-4zm0 2.2L6 6.2V11c0 4.1 2.5 7.4 6 8 3.5-.6 6-3.9 6-8V6.2l-6-3zM11 7h2v5h-2V7zm0 6.2h2V15h-2v-1.8z"/></svg>
+      <div>
+        <b>Keep your key private</b>
+        <span>Anyone who has the key can clear its device. Share it only with the person you intend to give it to.</span>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot docfoot shopfoot">
+    <a class="tg" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Support <span>@darkff62</span></a>
+    <a class="policy" href="/policy">Policy</a>
+    <a class="policy" href="/">Home</a>
+  </footer>
+
+</main>
+
+<script src="{{ url_for('static', filename='reset.js') }}?v=1" defer></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=2" defer></script>
+</body>
+</html>

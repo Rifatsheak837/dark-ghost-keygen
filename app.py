@@ -73,6 +73,10 @@ REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
 SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9bddm").strip()
+# Second shared ad link. The two are offered alternately so traffic is split
+# between the shorteners.
+SHRINKME_LINK = (os.environ.get("SHRINKME_LINK") or "https://shrinki.cc/darkghost").strip()
+BUY_TELEGRAM = (os.environ.get("BUY_TELEGRAM") or "https://t.me/dark_leader65").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
 TURNSTILE_SECRET_KEY = (os.environ.get("CF_TURNSTILE_SECRET") or "").strip()
 # Tokens are bound to this action, so a token minted for anything else is
@@ -173,6 +177,23 @@ def throttle():
         headers={"Retry-After": "30"},
     )
 
+
+# Device resets are more sensitive, so they get their own hourly cap per IP.
+RESET_LIMIT_PER_HOUR = _int_env("RESET_LIMIT_PER_HOUR", 10)
+_reset_lock = threading.Lock()
+_reset_hits = {}
+
+
+def reset_allowed(ip, now):
+    with _reset_lock:
+        start, count = _reset_hits.get(ip, (now, 0))
+        if now - start >= 3600:
+            start, count = now, 0
+        count += 1
+        _reset_hits[ip] = (start, count)
+        return count <= RESET_LIMIT_PER_HOUR
+
+
 _cleanup_lock = threading.Lock()
 _last_cleanup = 0.0
 _fb_cleanup_lock = threading.Lock()
@@ -218,6 +239,10 @@ def maybe_cleanup(now=None):
         store.click_prune(now)
     except Exception:  # noqa: BLE001 - cleanup must never break a request
         log.exception("cleanup failed")
+    with _reset_lock:
+        cutoff = now - 7200
+        for ip_key in [k for k, v in _reset_hits.items() if v[0] < cutoff]:
+            _reset_hits.pop(ip_key, None)
     firebase_cleanup(now)
 
 
@@ -237,6 +262,30 @@ def external_base():
     proto = request.headers.get("X-Forwarded-Proto", request.scheme)
     host = request.headers.get("X-Forwarded-Host") or request.host
     return "%s://%s" % (proto, host)
+
+
+_ad_link_lock = threading.Lock()
+_ad_link_turn = 0
+
+
+def next_ad_link():
+    """Return the next shared ad link, alternating between the configured ones.
+
+    Both links lead to the same hidden gateway, so visitors are simply split
+    between shorteners.
+    """
+    global _ad_link_turn
+    links = [
+        (url, name)
+        for url, name in ((SHRTFLY_STATIC_URL, "shrtfly"), (SHRINKME_LINK, "shrinkme"))
+        if url
+    ]
+    if not links:
+        return None, None
+    with _ad_link_lock:
+        url, name = links[_ad_link_turn % len(links)]
+        _ad_link_turn += 1
+    return url, name
 
 
 def shrtfly_shorten(destination):
@@ -283,7 +332,10 @@ def shrtfly_shorten(destination):
 # Recognised ad/shortener hosts. Only used as a fallback when a browser does
 # not send Sec-Fetch-Site, so a change of landing domain cannot lock visitors
 # out of a legitimate return.
-SHORTENER_HOSTS = ("shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net", "napmap.net")
+SHORTENER_HOSTS = (
+    "shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net", "napmap.net",
+    "shrinkme.io", "shrinki.cc", "shrinke.me", "shrinkme.in",
+)
 
 
 def return_is_legit():
@@ -378,7 +430,7 @@ def state_payload(now):
         "reset_in": max(0, WINDOW_SECONDS - (now - window_start)),
         "blocked": blocked_until > now,
         "retry_after": max(0, blocked_until - now),
-        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL)
+        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL or SHRINKME_LINK)
         and not (firebase.configured and not firebase.enabled)
         and (bool(TURNSTILE_SECRET_KEY) or not TURNSTILE_REQUIRED),
     }
@@ -468,6 +520,46 @@ def policy():
     return render_template("policy.html", boot=build_boot("policy", now_ts()))
 
 
+@app.route("/buy")
+def buy():
+    return render_template("buy.html", boot=build_boot("buy", now_ts()), buy_telegram=BUY_TELEGRAM)
+
+
+@app.route("/reset")
+def reset_page():
+    return render_template("reset.html", boot=build_boot("reset", now_ts()), buy_telegram=BUY_TELEGRAM)
+
+
+@app.route("/api/reset", methods=["POST"])
+def api_reset():
+    """Clear the device binding on a key so it can be used on another device."""
+    now = now_ts()
+    ip = client_ip(request)
+    if not reset_allowed(ip, now):
+        return jsonify({"ok": False, "error": "rate", "retry_after": 3600}), 429
+    data = request.get_json(silent=True) or {}
+    key = (data.get("key") or "").strip().upper().replace(" ", "")
+    if not key or len(key) > 64 or not all(c.isalnum() or c == "-" for c in key):
+        return jsonify({"ok": False, "error": "format"}), 400
+    if not firebase.enabled:
+        log.error("reset refused: firebase is not usable")
+        return jsonify({"ok": False, "error": "not_configured"}), 503
+    try:
+        record = firebase._call("GET", "%s/%s" % (firebase.key_path, key))
+    except FirebaseError:
+        log.warning("reset lookup failed")
+        return jsonify({"ok": False, "error": "backend"}), 503
+    if not isinstance(record, dict):
+        return jsonify({"ok": False, "error": "unknown"}), 404
+    try:
+        cleared = firebase.clear_device(key)
+    except FirebaseError:
+        log.warning("reset failed")
+        return jsonify({"ok": False, "error": "backend"}), 503
+    log.info("device reset ip=%s fields=%s", ip, ",".join(cleared) or "-")
+    return jsonify({"ok": True, "fields": cleared})
+
+
 @app.route("/api/state")
 def api_state():
     now = now_ts()
@@ -548,7 +640,7 @@ def api_start():
         log.info("blocked ip=%s after %s keys", ip, count)
         return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
 
-    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL) or not GATE_SLUG:
+    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL or SHRINKME_LINK) or not GATE_SLUG:
         return jsonify({"ok": False, "error": "not_configured"}), 503
     if firebase.configured and not firebase.enabled:
         log.error("start refused: firebase is configured but not usable")
@@ -559,10 +651,9 @@ def api_start():
     session["pending"] = cid
     session.permanent = True
 
-    if SHRTFLY_STATIC_URL:
-        # One shared ad link; the per-user token stays hidden in the session.
-        short_url, mode = SHRTFLY_STATIC_URL, "static"
-    else:
+    short_url, mode = next_ad_link()
+    if not short_url:
+        # Only an API key is configured: create a fresh per-visitor link.
         dest = external_base() + "/g/" + GATE_SLUG
         short_url, err = shrtfly_shorten(dest)
         if not short_url:

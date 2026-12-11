@@ -9,11 +9,22 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=9">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=14">
 </head>
 <body>
 <div class="aura" aria-hidden="true"></div>
 <div class="beam" aria-hidden="true"></div>
+
+<nav class="topactions" aria-label="Quick actions">
+  <a class="action" href="/reset">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+    Reset key
+  </a>
+  <a class="action buy" href="/buy">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M21 11l-8.5-8.5A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .53.21 1.04.59 1.41L11 21a2 2 0 0 0 2.83 0L21 13.83A2 2 0 0 0 21 11zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></svg>
+    Buy key
+  </a>
+</nav>
 
 <main class="wrap">
 
@@ -115,5 +126,6 @@
 {% endif %}
 <script id="boot" type="application/json">{{ boot|tojson }}</script>
 <script src="{{ url_for('static', filename='app.js') }}?v=13"></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=2" defer></script>
 </body>
 </html>

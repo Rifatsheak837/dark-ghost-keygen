@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#07080b">
+<title>Buy a key — Darkghost Getkey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=14">
+</head>
+<body class="shopbody">
+<div class="aura" aria-hidden="true"></div>
+<div class="beam" aria-hidden="true"></div>
+
+<nav class="topactions" aria-label="Quick actions">
+  <a class="action" href="/reset">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+    Reset key
+  </a>
+  <a class="action" href="/">Home</a>
+</nav>
+
+<main class="wrap shop">
+
+  <header class="shophead">
+    <a class="shopbrand" href="/">
+      <span class="mark sm"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></span>
+      <span><b>Darkghost Getkey</b><i>Buy a key</i></span>
+    </a>
+  </header>
+
+  <section class="hero">
+    <span class="kicker">Darkghost · Secure checkout</span>
+    <h2>Keys, delivered <span class="grad">privately</span>.</h2>
+    <p>Pick a plan and finish on Telegram. No card data is ever entered on this site.</p>
+    <div class="herochips">
+      <span>No card details stored</span>
+      <span>Manual confirmation</span>
+      <span>Support 24/7</span>
+    </div>
+  </section>
+
+  <section class="sblock">
+    <span class="kicker">Instant — 01</span>
+    <h3>Your key, right after payment.</h3>
+    <p>Pay through our Telegram contact and get your key in the same chat. Nothing to download, nothing to install.</p>
+    <div class="mock license">
+      <div class="mocktop"><span>Darkghost · License</span><span class="pill ok">Delivered</span></div>
+      <code>DARK-••••-••••-••••</code>
+      <div class="mockrow"><span class="dot ok"></span>Active · bound to your device</div>
+    </div>
+  </section>
+
+  <section class="sblock">
+    <span class="kicker">Secure — 02</span>
+    <h3>Paid privately. Nothing to leak.</h3>
+    <p>The method and details are agreed in Telegram itself. We never ask for your key, password or any one-time code.</p>
+    <div class="mock chat">
+      <div class="chatrow in"><span class="chatav">DG</span><div>Send your plan, and I'll share the payment details.</div></div>
+      <div class="chatrow out"><div>3-day key, $1 please.</div></div>
+      <div class="chatrow in ok"><span class="chatav">DG</span><div>Payment received. Here's your key: <code>DARK-••••</code></div></div>
+    </div>
+  </section>
+
+  <section class="sblock">
+    <span class="kicker">Yours — 03</span>
+    <h3>One key, the days you paid for.</h3>
+    <p>Each key is issued by the server and valid for exactly the plan you choose, then it retires automatically.</p>
+    <div class="mock valid">
+      <div class="mockrow between"><span>Key status</span><span class="pill ok">Active</span></div>
+      <div class="bar"><i style="width:72%"></i></div>
+      <div class="mockrow between"><span class="mono small">VALID</span><span class="mono small">3 days · 30 days · custom</span></div>
+    </div>
+  </section>
+
+  <div class="stats">
+    <div><b>3</b><span>plans to pick from</span></div>
+    <div><b>$1</b><span>starting price</span></div>
+    <div><b>24/7</b><span>Telegram support</span></div>
+    <div><b>0</b><span>card details stored</span></div>
+  </div>
+
+  <section class="sblock">
+    <span class="kicker">How it works</span>
+    <h3>Three steps. About a minute.</h3>
+    <ol class="steps">
+      <li><b>01</b><h4>Pick a plan</h4><p>Choose your days below — the message fills itself in.</p></li>
+      <li><b>02</b><h4>Message on Telegram</h4><p>Tap Continue; it opens our contact with your plan ready.</p></li>
+      <li><b>03</b><h4>Get your key</h4><p>We agree the payment in chat, then your key is sent.</p></li>
+    </ol>
+  </section>
+
+  <section class="sblock">
+    <span class="kicker">The details</span>
+    <h3>Everything, upfront.</h3>
+    <dl class="details">
+      <div><dt>Payment</dt><dd>Arranged privately on Telegram</dd></div>
+      <div><dt>Delivery</dt><dd>Sent in the chat once confirmed</dd></div>
+      <div><dt>Plans</dt><dd>3 days · 30 days · custom</dd></div>
+      <div><dt>Price</dt><dd>From $1</dd></div>
+      <div><dt>Sales</dt><dd><a href="{{ buy_telegram }}" target="_blank" rel="noopener">@dark_leader65</a></dd></div>
+      <div><dt>Support</dt><dd><a href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">@darkff62</a></dd></div>
+      <div><dt>Safety</dt><dd>We never ask for your key or password</dd></div>
+    </dl>
+  </section>
+
+  <section class="checkout" id="checkout">
+    <span class="kicker">Checkout</span>
+    <h3>Get your key.</h3>
+    <div class="checksteps"><span class="on">1 · Plan</span><span>2 · Telegram</span><span>3 · Key</span></div>
+
+    <div class="planrow" role="group" aria-label="Choose a plan">
+      <button class="plan" type="button" data-plan="3-day" aria-pressed="false">
+        <b>3</b><span>DAYS</span><em>$1</em>
+      </button>
+      <button class="plan sel" type="button" data-plan="30-day" aria-pressed="true">
+        <span class="best">Best</span><b>30</b><span>DAYS</span><em>$10</em>
+      </button>
+      <button class="plan" type="button" data-plan="custom" aria-pressed="false">
+        <b>∞</b><span>CUSTOM</span><em>you choose</em>
+      </button>
+    </div>
+
+    <div class="customrow" id="custom-row" hidden>
+      <label for="custom-days">How many days?</label>
+      <input id="custom-days" type="number" min="1" max="3650" inputmode="numeric" value="7">
+    </div>
+
+    <a class="btn buygo" id="buy-go" href="{{ buy_telegram }}" target="_blank" rel="noopener">
+      Continue on Telegram
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M5 12h12.2l-4.6-4.6L14 6l6 6-6 6-1.4-1.4 4.6-4.6H5z"/></svg>
+    </a>
+
+    <div class="notice safe">
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 1l8 4v6c0 5.2-3.4 9.3-8 10-4.6-.7-8-4.8-8-10V5l8-4zm0 2.2L6 6.2V11c0 4.1 2.5 7.4 6 8 3.5-.6 6-3.9 6-8V6.2l-6-3zM11 7h2v5h-2V7zm0 6.2h2V15h-2v-1.8z"/></svg>
+      <div>
+        <b>Safe and private</b>
+        <span>Payment is arranged in Telegram. We never ask for your key, password or any one-time code.</span>
+      </div>
+    </div>
+    <p class="micro">Payment method and details are shared in the chat · keys are sent after payment is confirmed</p>
+  </section>
+
+  <footer class="foot docfoot shopfoot">
+    <a class="tg" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Support <span>@darkff62</span></a>
+    <a class="policy" href="/policy">Policy</a>
+    <a class="policy" href="/">Home</a>
+  </footer>
+
+</main>
+
+<script src="{{ url_for('static', filename='buy.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=2" defer></script>
+</body>
+</html>

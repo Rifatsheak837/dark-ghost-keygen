@@ -344,16 +344,23 @@ GATE_REFERER_HOSTS = tuple(dict.fromkeys(
         if h.strip()
     )
 ))
+# Strict: require the known Referer and ignore the cross-site fallback.
+GATE_RETURN_STRICT = (os.environ.get("GATE_RETURN_STRICT") or "").strip() == "1"
 
 
 def return_is_legit():
     """Check that the gateway was reached by returning from the ad step.
 
-    A return is only trusted when it carries a Referer from a known ad/shortener
-    host. Typed URLs (``Sec-Fetch-Site: none``), navigation from our own page,
-    unknown referers and headerless opens are all rejected. Headerless opens are
-    exactly what link-resolver/bypass bots and in-app browsers produce, so they
-    must not be accepted.
+    A return is trusted when:
+      * it carries a Referer from a known ad/shortener host, or
+      * the browser reports a cross-site navigation (``Sec-Fetch-Site:
+        cross-site``/``same-site``) even without a Referer, which is what some
+        in-app browsers send.
+    Typed URLs, link-resolver opens and app-opened links report
+    ``Sec-Fetch-Site: none`` (or send no metadata at all) and are rejected.
+
+    ``GATE_RETURN_STRICT=1`` requires the known Referer and ignores the
+    cross-site fallback.
     """
     site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
     ref = (request.headers.get("Referer") or "").strip()
@@ -368,6 +375,8 @@ def return_is_legit():
         if any(host == h or host.endswith("." + h) for h in GATE_REFERER_HOSTS):
             return True, "referer"
         return False, "referer"
+    if not GATE_RETURN_STRICT and site in ("cross-site", "same-site"):
+        return True, "cross-site"
     return False, "no-referer"
 
 
@@ -682,11 +691,14 @@ def gateway(slug):
 
     legit, why = return_is_legit()
     ref_host = (urllib.parse.urlparse(request.headers.get("Referer") or "").hostname or "-").lower()
+    site = (request.headers.get("Sec-Fetch-Site") or "-").lower()
+    mode = (request.headers.get("Sec-Fetch-Mode") or "-").lower()
+    dest = (request.headers.get("Sec-Fetch-Dest") or "-").lower()
     if not legit:
-        log.info("gateway blocked (%s) ip=%s ref=%s", why, ip, ref_host)
+        log.info("gateway blocked (%s) ip=%s site=%s mode=%s dest=%s ref=%s", why, ip, site, mode, dest, ref_host)
         session["error"] = "return"
         return redirect("/")
-    log.info("gateway return ok (%s) ip=%s ref=%s", why, ip, ref_host)
+    log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s ref=%s", why, ip, site, mode, dest, ref_host)
 
     cid = session.get("pending")
     row = store.challenge_get(cid) if cid else None

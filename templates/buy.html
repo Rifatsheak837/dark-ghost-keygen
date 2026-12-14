@@ -4,37 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#07080b">
+<meta name="theme-color" content="#05060a">
 <title>Buy a key — Darkghost Getkey</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid17">
 </head>
 <body class="shopbody">
-<div class="aura" aria-hidden="true"></div>
-<div class="beam" aria-hidden="true"></div>
+<div class="scene" aria-hidden="true">
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+  <div class="aurora a3"></div>
+  <div class="grain"></div>
+</div>
 
-<nav class="topactions" aria-label="Quick actions">
-  <a class="action" href="/reset">
-    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
-    Reset key
-  </a>
-  <a class="action" href="/">Home</a>
-</nav>
 
 <main class="wrap shop">
 
-  <header class="shophead">
+  <header class="shophead enter" style="--i:0">
     <a class="shopbrand" href="/">
       <span class="mark sm"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></span>
       <span><b>Darkghost Getkey</b><i>Buy a key</i></span>
     </a>
   </header>
 
-  <section class="hero">
+  <section class="hero" data-reveal>
     <span class="kicker">Darkghost · Secure checkout</span>
-    <h2>Keys, delivered <span class="grad">privately</span>.</h2>
+    <h1>Keys, delivered <span class="grad">privately</span>.</h1>
     <p>Pick a plan and finish on Telegram. No card data is ever entered on this site.</p>
     <div class="herochips">
       <span>No card details stored</span>
@@ -43,47 +40,51 @@
     </div>
   </section>
 
-  <section class="sblock">
+  <section class="sblock" data-reveal>
     <span class="kicker">Instant — 01</span>
     <h3>Your key, right after payment.</h3>
     <p>Pay through our Telegram contact and get your key in the same chat. Nothing to download, nothing to install.</p>
-    <div class="mock license">
+    <div class="mock glass license" data-lens>
+      <div class="glass-sheen" aria-hidden="true"></div>
       <div class="mocktop"><span>Darkghost · License</span><span class="pill ok">Delivered</span></div>
       <code>DARK-••••-••••-••••</code>
       <div class="mockrow"><span class="dot ok"></span>Active · bound to your device</div>
     </div>
   </section>
 
-  <section class="sblock">
+  <section class="sblock" data-reveal>
     <span class="kicker">Secure — 02</span>
     <h3>Paid privately. Nothing to leak.</h3>
     <p>The method and details are agreed in Telegram itself. We never ask for your key, password or any one-time code.</p>
-    <div class="mock chat">
+    <div class="mock glass chat" data-lens>
+      <div class="glass-sheen" aria-hidden="true"></div>
       <div class="chatrow in"><span class="chatav">DG</span><div>Send your plan, and I'll share the payment details.</div></div>
       <div class="chatrow out"><div>3-day key, $1 please.</div></div>
       <div class="chatrow in ok"><span class="chatav">DG</span><div>Payment received. Here's your key: <code>DARK-••••</code></div></div>
     </div>
   </section>
 
-  <section class="sblock">
+  <section class="sblock" data-reveal>
     <span class="kicker">Yours — 03</span>
     <h3>One key, the days you paid for.</h3>
     <p>Each key is issued by the server and valid for exactly the plan you choose, then it retires automatically.</p>
-    <div class="mock valid">
+    <div class="mock glass valid" data-lens>
+      <div class="glass-sheen" aria-hidden="true"></div>
       <div class="mockrow between"><span>Key status</span><span class="pill ok">Active</span></div>
       <div class="bar"><i style="width:72%"></i></div>
-      <div class="mockrow between"><span class="mono small">VALID</span><span class="mono small">3 days · 30 days · custom</span></div>
+      <div class="mockrow between"><span class="mono small">Valid</span><span class="mono small">3 days · 30 days · custom</span></div>
     </div>
   </section>
 
-  <div class="stats">
+  <div class="stats glass" data-reveal data-lens>
+    <div class="glass-sheen" aria-hidden="true"></div>
     <div><b>3</b><span>plans to pick from</span></div>
     <div><b>$1</b><span>starting price</span></div>
     <div><b>24/7</b><span>Telegram support</span></div>
     <div><b>0</b><span>card details stored</span></div>
   </div>
 
-  <section class="sblock">
+  <section class="sblock" data-reveal>
     <span class="kicker">How it works</span>
     <h3>Three steps. About a minute.</h3>
     <ol class="steps">
@@ -93,10 +94,10 @@
     </ol>
   </section>
 
-  <section class="sblock">
+  <section class="sblock" data-reveal>
     <span class="kicker">The details</span>
     <h3>Everything, upfront.</h3>
-    <dl class="details">
+    <dl class="details glass" data-lens>
       <div><dt>Payment</dt><dd>Arranged privately on Telegram</dd></div>
       <div><dt>Delivery</dt><dd>Sent in the chat once confirmed</dd></div>
       <div><dt>Plans</dt><dd>3 days · 30 days · custom</dd></div>
@@ -107,20 +108,21 @@
     </dl>
   </section>
 
-  <section class="checkout" id="checkout">
+  <section class="checkout glass" id="checkout" data-reveal data-lens>
+    <div class="glass-sheen" aria-hidden="true"></div>
     <span class="kicker">Checkout</span>
     <h3>Get your key.</h3>
     <div class="checksteps"><span class="on">1 · Plan</span><span>2 · Telegram</span><span>3 · Key</span></div>
 
     <div class="planrow" role="group" aria-label="Choose a plan">
       <button class="plan" type="button" data-plan="3-day" aria-pressed="false">
-        <b>3</b><span>DAYS</span><em>$1</em>
+        <b>3</b><span>Days</span><em>$1</em>
       </button>
       <button class="plan sel" type="button" data-plan="30-day" aria-pressed="true">
-        <span class="best">Best</span><b>30</b><span>DAYS</span><em>$10</em>
+        <span class="best">Best</span><b>30</b><span>Days</span><em>$10</em>
       </button>
       <button class="plan" type="button" data-plan="custom" aria-pressed="false">
-        <b>∞</b><span>CUSTOM</span><em>you choose</em>
+        <b>∞</b><span>Custom</span><em>you choose</em>
       </button>
     </div>
 
@@ -144,15 +146,18 @@
     <p class="micro">Payment method and details are shared in the chat · keys are sent after payment is confirmed</p>
   </section>
 
-  <footer class="foot docfoot shopfoot">
+  <footer class="foot docfoot shopfoot" data-reveal>
     <a class="tg" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Support <span>@darkff62</span></a>
     <a class="policy" href="/policy">Policy</a>
     <a class="policy" href="/">Home</a>
   </footer>
 
 </main>
+{% with active='buy' %}{% include '_dock.html' %}{% endwith %}
+
 
 <script src="{{ url_for('static', filename='buy.js') }}?v=3" defer></script>
-<script src="{{ url_for('static', filename='fx.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', filename='liquid.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=4" defer></script>
 </body>
 </html>

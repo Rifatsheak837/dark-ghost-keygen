@@ -180,6 +180,12 @@ def throttle():
 
 # Device resets are more sensitive, so they get their own hourly cap per IP.
 RESET_LIMIT_PER_HOUR = _int_env("RESET_LIMIT_PER_HOUR", 10)
+# A single key may only be moved to a new device a few times in its life.
+KEY_RESET_LIMIT = _int_env("KEY_RESET_LIMIT", 3)
+# Background upkeep cadence: sweep in-memory stores and retire expired keys
+# even when the site is idle, so nothing piles up and the worker stays light.
+MAINTENANCE_SECONDS = _int_env("MAINTENANCE_INTERVAL_SECONDS", 3 * 3600)
+MAINTENANCE_ENABLED = (os.environ.get("MAINTENANCE_ENABLED") or "1").strip().lower() not in ("0", "false", "no")
 _reset_lock = threading.Lock()
 _reset_hits = {}
 
@@ -244,6 +250,71 @@ def maybe_cleanup(now=None):
         for ip_key in [k for k, v in _reset_hits.items() if v[0] < cutoff]:
             _reset_hits.pop(ip_key, None)
     firebase_cleanup(now)
+
+
+# --------------------------------------------------------------------------- #
+# periodic upkeep — runs on a fixed schedule even when the site is idle
+# --------------------------------------------------------------------------- #
+_maintenance_lock = threading.Lock()
+_maintenance_started = False
+
+
+def run_maintenance(now=None):
+    """Sweep the in-memory stores and retire expired Firebase keys once.
+
+    Everything here is bounded work: delete expired rows/maps, drop stale
+    per-IP counters, then let Firebase retire expired keys and reset counters
+    in batched writes. Keeps memory and the database from creeping up.
+    """
+    now = now or now_ts()
+    try:
+        store.keys_expired_delete(now)
+        store.challenges_expired_delete(now)
+        store.rate_prune(now)
+        store.click_prune(now)
+    except Exception:  # noqa: BLE001 - upkeep must never break the process
+        log.exception("store maintenance failed")
+    with _reset_lock:
+        cutoff = now - 7200
+        for ip_key in [k for k, v in _reset_hits.items() if v[0] < cutoff]:
+            _reset_hits.pop(ip_key, None)
+    with _req_lock:
+        cutoff = now - 120
+        for ip_key in [k for k, v in _req_hits.items() if v[0] < cutoff]:
+            _req_hits.pop(ip_key, None)
+    if firebase.enabled:
+        try:
+            removed = firebase.cleanup(now)
+            log.info("maintenance: retired %s expired key(s)", removed)
+        except FirebaseError:
+            log.warning("maintenance: firebase cleanup failed")
+
+
+def _maintenance_loop():
+    while True:
+        time.sleep(max(60, MAINTENANCE_SECONDS))
+        try:
+            run_maintenance()
+        except Exception:  # noqa: BLE001 - the loop must never die
+            log.exception("maintenance run failed")
+
+
+def ensure_maintenance_started():
+    """Start the upkeep thread once, on the first request after fork."""
+    global _maintenance_started
+    if _maintenance_started or not MAINTENANCE_ENABLED:
+        return
+    with _maintenance_lock:
+        if _maintenance_started:
+            return
+        _maintenance_started = True
+        threading.Thread(target=_maintenance_loop, name="dg-maintenance", daemon=True).start()
+        log.info("maintenance thread started (every %ss)", MAINTENANCE_SECONDS)
+
+
+@app.before_request
+def _kick_maintenance():
+    ensure_maintenance_started()
 
 
 def get_device():
@@ -558,19 +629,16 @@ def api_reset():
         log.error("reset refused: firebase is not usable")
         return jsonify({"ok": False, "error": "not_configured"}), 503
     try:
-        record = firebase._call("GET", "%s/%s" % (firebase.key_path, key))
-    except FirebaseError:
-        log.warning("reset lookup failed")
-        return jsonify({"ok": False, "error": "backend"}), 503
-    if not isinstance(record, dict):
-        return jsonify({"ok": False, "error": "unknown"}), 404
-    try:
-        cleared = firebase.clear_device(key)
+        status, remaining, cleared = firebase.reset_device(key, KEY_RESET_LIMIT, now)
     except FirebaseError:
         log.warning("reset failed")
         return jsonify({"ok": False, "error": "backend"}), 503
-    log.info("device reset ip=%s fields=%s", ip, ",".join(cleared) or "-")
-    return jsonify({"ok": True, "fields": cleared})
+    if status == "missing":
+        return jsonify({"ok": False, "error": "unknown"}), 404
+    if status == "capped":
+        return jsonify({"ok": False, "error": "capped", "limit": KEY_RESET_LIMIT}), 409
+    log.info("device reset ip=%s fields=%s left=%s", ip, ",".join(cleared) or "-", remaining)
+    return jsonify({"ok": True, "fields": cleared, "remaining": remaining, "limit": KEY_RESET_LIMIT})
 
 
 @app.route("/api/state")

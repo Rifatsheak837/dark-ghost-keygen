@@ -57,6 +57,10 @@ DEVICE_FIELDS = tuple(
     if f.strip()
 )
 
+# How long a key's reset counter is kept after it was last touched, so counters
+# for keys the game issued (with no expiry we know about) are eventually swept.
+RESET_COUNTER_TTL = int(os.environ.get("RESET_COUNTER_TTL") or 7 * 86400)
+
 
 class FirebaseError(RuntimeError):
     """Any failure talking to Firebase. Never contains secret material."""
@@ -151,6 +155,7 @@ class Firebase:
         self.db_url = (os.environ.get("FIREBASE_DB_URL") or DEFAULT_DB_URL).rstrip("/")
         self.key_path = (os.environ.get("FIREBASE_KEY_PATH") or "userinfo").strip("/")
         self.issued_path = (os.environ.get("FIREBASE_ISSUED_PATH") or "darkghost/issued").strip("/")
+        self.reset_path = (os.environ.get("FIREBASE_RESET_PATH") or "darkghost/resets").strip("/")
         self.reseller = (os.environ.get("FIREBASE_RESELLER_NAME") or "DARKGHOST GETKEY").strip()
         self.access = (os.environ.get("FIREBASE_ACCESS") or "1").strip()
         self.expire_mode = (os.environ.get("FIREBASE_EXPIRE_MODE") or "delete").strip().lower()
@@ -324,32 +329,77 @@ class Firebase:
         self._call("PATCH", "", updates)
         return present
 
-    def cleanup(self, now):
-        """Retire keys whose hour is over in a few batched writes.
+    def reset_device(self, key, max_resets, now):
+        """Clear a key's device binding(s) up to ``max_resets`` times.
 
-        All expired keys go into one multi-path update (chunks of 200) instead
-        of two HTTP calls per key, so a busy hour does not turn cleanup into a
-        long chain of requests.
+        The running count lives in ``reset_path`` so it never touches the app's
+        own record. Returns ``(status, remaining, cleared)`` where status is
+        ``"ok"``, ``"capped"`` (all resets used) or ``"missing"`` (no such key).
         """
-        tracked = self._call("GET", self.issued_path)
-        if not isinstance(tracked, dict):
-            return 0
+        max_resets = int(max_resets or 0)
+        counter = self._call("GET", "%s/%s" % (self.reset_path, key))
+        try:
+            used = int((counter or {}).get("count") or 0)
+        except (TypeError, ValueError):
+            used = 0
+        if max_resets > 0 and used >= max_resets:
+            return "capped", 0, []
 
+        record = self._call("GET", "%s/%s" % (self.key_path, key))
+        if not isinstance(record, dict):
+            return "missing", max(0, max_resets - used) if max_resets else 0, []
+
+        present = [field for field in DEVICE_FIELDS if field in record]
+        if not present:
+            # Nothing was bound, so this does not spend one of the resets.
+            return "ok", max(0, max_resets - used) if max_resets else 0, []
+
+        updates = {"%s/%s/%s" % (self.key_path, key, field): None for field in present}
+        updates["%s/%s" % (self.reset_path, key)] = {"count": used + 1, "updatedAt": int(now)}
+        self._call("PATCH", "", updates)
+        remaining = max(0, max_resets - (used + 1)) if max_resets else 0
+        return "ok", remaining, present
+
+    def cleanup(self, now):
+        """Retire expired keys and sweep stale reset counters, batched.
+
+        Every expired key goes into one multi-path update (chunks of 200) along
+        with its reset counter, so a busy hour is a handful of HTTP calls, not
+        two per key. Reset counters for keys we have no expiry for (issued by
+        the game) are swept once they are older than RESET_COUNTER_TTL.
+        """
         updates = {}
         removed = 0
-        for key, meta in list(tracked.items()):
-            try:
-                expires_at = int((meta or {}).get("expiresAt") or 0)
-            except (TypeError, ValueError):
-                expires_at = 0
-            if expires_at > now:
-                continue
-            if self.expire_mode == "inactive":
-                updates["%s/%s/status" % (self.key_path, key)] = "inactive"
-            else:
-                updates["%s/%s" % (self.key_path, key)] = None
-            updates["%s/%s" % (self.issued_path, key)] = None
-            removed += 1
+
+        tracked = self._call("GET", self.issued_path)
+        if isinstance(tracked, dict):
+            for key, meta in list(tracked.items()):
+                try:
+                    expires_at = int((meta or {}).get("expiresAt") or 0)
+                except (TypeError, ValueError):
+                    expires_at = 0
+                if expires_at > now:
+                    continue
+                if self.expire_mode == "inactive":
+                    updates["%s/%s/status" % (self.key_path, key)] = "inactive"
+                else:
+                    updates["%s/%s" % (self.key_path, key)] = None
+                updates["%s/%s" % (self.issued_path, key)] = None
+                # The key is retired, so its reset counter goes with it.
+                updates["%s/%s" % (self.reset_path, key)] = None
+                removed += 1
+
+        counters = self._call("GET", self.reset_path)
+        swept = 0
+        if isinstance(counters, dict):
+            for key, meta in list(counters.items()):
+                try:
+                    updated = int((meta or {}).get("updatedAt") or 0)
+                except (TypeError, ValueError):
+                    updated = 0
+                if updated and now - updated > RESET_COUNTER_TTL:
+                    updates["%s/%s" % (self.reset_path, key)] = None
+                    swept += 1
 
         items = list(updates.items())
         for start in range(0, len(items), 200):
@@ -359,4 +409,6 @@ class Firebase:
                 self._call("PATCH", "", chunk)
             except FirebaseError:
                 log.warning("could not retire a batch of expired keys")
+        if swept:
+            log.info("swept %s stale reset counter(s)", swept)
         return removed

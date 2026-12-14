@@ -4,31 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#07080b">
+<meta name="theme-color" content="#05060a">
 <title>Darkghost Getkey</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid17">
 </head>
 <body>
-<div class="aura" aria-hidden="true"></div>
-<div class="beam" aria-hidden="true"></div>
+<div class="scene" aria-hidden="true">
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+  <div class="aurora a3"></div>
+  <div class="grain"></div>
+</div>
 
-<nav class="topactions" aria-label="Quick actions">
-  <a class="action" href="/reset">
-    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
-    Reset key
-  </a>
-  <a class="action buy" href="/buy">
-    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M21 11l-8.5-8.5A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .53.21 1.04.59 1.41L11 21a2 2 0 0 0 2.83 0L21 13.83A2 2 0 0 0 21 11zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></svg>
-    Buy key
-  </a>
-</nav>
 
 <main class="wrap">
 
-  <header class="head">
+  <header class="head enter" style="--i:0">
     <div class="mark"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></div>
     <div class="headtext">
       <h1>Darkghost Getkey</h1>
@@ -36,12 +30,13 @@
     </div>
   </header>
 
-  <div class="metarow">
+  <div class="metarow enter" style="--i:1">
     <span>Step 1 of 1</span>
     <span class="status"><i></i>Secure</span>
   </div>
 
-  <section class="card">
+  <section class="card glass enter" data-lens style="--i:2">
+    <div class="glass-sheen" aria-hidden="true"></div>
     <div class="views">
 
       <div id="view-idle" class="view">
@@ -65,7 +60,7 @@
 
       <div id="view-waiting" class="view">
         <div class="loader" aria-hidden="true"><span></span><span></span><span></span></div>
-        <p class="body center">Opening the sponsored step…</p>
+        <p class="body center">Opening the sponsored step&hellip;</p>
       </div>
 
       <div id="view-result" class="view">
@@ -73,8 +68,8 @@
         <div class="keybox"><code id="key" class="key">DARK-0000000000000</code></div>
         <button id="copy" class="btn ghost" type="button">Copy key</button>
         <div class="meta">
-          <span>Valid <b id="m-valid">—</b></span>
-          <span>Hidden in <b id="m-reveal">—</b></span>
+          <span>Valid <b id="m-valid">&mdash;</b></span>
+          <span>Hidden in <b id="m-reveal">&mdash;</b></span>
         </div>
       </div>
 
@@ -87,28 +82,32 @@
       <div id="view-blocked" class="view">
         <div class="rhead danger"><span class="dot"></span>Access locked</div>
         <p class="body">Too many requests from this connection.</p>
-        <div class="clock" id="block-timer">—</div>
+        <div class="clock" id="block-timer">&mdash;</div>
       </div>
 
     </div>
   </section>
 
-  <div class="trustrow">
+  <div class="trustrow enter" style="--i:3">
     <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
       <path fill="currentColor" d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/>
     </svg>
     <span>Keys are issued and verified on the server</span>
   </div>
 
-  <footer class="foot">
+  <footer class="foot enter" style="--i:4">
     <a class="tg" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Telegram <span>@darkff62</span></a>
     <a class="policy" href="/policy">Policy</a>
   </footer>
 
 </main>
+{% with active='getkey' %}{% include '_dock.html' %}{% endwith %}
+
 
 <div id="check" class="check" hidden aria-hidden="true">
-  <div class="check-wrap">
+  <div class="check-scrim"></div>
+  <div class="check-wrap glass" data-lens>
+    <div class="glass-sheen" aria-hidden="true"></div>
     <div class="check-brand">
       <img src="{{ url_for('static', filename='logo.jpg') }}" alt="">
       <span>DARKGHOST GETKEY</span>
@@ -126,6 +125,7 @@
 {% endif %}
 <script id="boot" type="application/json">{{ boot|tojson }}</script>
 <script src="{{ url_for('static', filename='app.js') }}?v=13"></script>
-<script src="{{ url_for('static', filename='fx.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', filename='liquid.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=4" defer></script>
 </body>
 </html>

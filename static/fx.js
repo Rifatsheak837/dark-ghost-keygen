@@ -8,7 +8,7 @@
   document.addEventListener("pointerdown", function (e) {
     if (e.button !== undefined && e.button !== 0) return;
     var el = e.target && e.target.closest
-      ? e.target.closest(".btn,.plan,.action,.pill,.resetbox button")
+      ? e.target.closest(".btn,.plan,.dock-item,.pill,.resetbox button")
       : null;
     if (!el) return;
     var box = el.getBoundingClientRect();

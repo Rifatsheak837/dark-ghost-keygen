@@ -4,35 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#07080b">
+<meta name="theme-color" content="#05060a">
 <title>Reset key — Darkghost Getkey</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid17">
 </head>
 <body class="shopbody">
-<div class="aura" aria-hidden="true"></div>
-<div class="beam" aria-hidden="true"></div>
+<div class="scene" aria-hidden="true">
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+  <div class="aurora a3"></div>
+  <div class="grain"></div>
+</div>
 
-<nav class="topactions" aria-label="Quick actions">
-  <a class="action buy" href="/buy">
-    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M21 11l-8.5-8.5A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .53.21 1.04.59 1.41L11 21a2 2 0 0 0 2.83 0L21 13.83A2 2 0 0 0 21 11zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></svg>
-    Buy key
-  </a>
-  <a class="action" href="/">Home</a>
-</nav>
 
 <main class="wrap shop">
 
-  <header class="shophead">
+  <header class="shophead enter" style="--i:0">
     <a class="shopbrand" href="/">
       <span class="mark sm"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></span>
       <span><b>Darkghost Getkey</b><i>Reset key</i></span>
     </a>
   </header>
 
-  <section class="sblock">
+  <section class="glass resetcard enter" style="--i:1" data-lens>
+    <div class="glass-sheen" aria-hidden="true"></div>
     <span class="kicker">Reset — 01</span>
     <h3>Enter your key.</h3>
     <p>Paste the key exactly as you received it. Clearing is instant and the key keeps its remaining validity.</p>
@@ -56,15 +54,18 @@
     </div>
   </section>
 
-  <footer class="foot docfoot shopfoot">
+  <footer class="foot docfoot shopfoot enter" style="--i:2">
     <a class="tg" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Support <span>@darkff62</span></a>
     <a class="policy" href="/policy">Policy</a>
     <a class="policy" href="/">Home</a>
   </footer>
 
 </main>
+{% with active='reset' %}{% include '_dock.html' %}{% endwith %}
 
-<script src="{{ url_for('static', filename='reset.js') }}?v=2" defer></script>
-<script src="{{ url_for('static', filename='fx.js') }}?v=3" defer></script>
+
+<script src="{{ url_for('static', filename='reset.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', filename='liquid.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='fx.js') }}?v=4" defer></script>
 </body>
 </html>

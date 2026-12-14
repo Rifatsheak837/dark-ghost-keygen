@@ -36,25 +36,4 @@
     });
   }
 })();
-/* Bottom dock magnification (pointer-fine only). */
-(function () {
-  "use strict";
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var dock = document.querySelector(".dock");
-  if (!dock) return;
-  var items = Array.prototype.slice.call(dock.querySelectorAll(".dock-item"));
-  function magnify(e) {
-    items.forEach(function (item) {
-      var r = item.getBoundingClientRect();
-      var d = Math.abs(e.clientX - (r.left + r.width / 2));
-      var t = Math.max(0, 1 - d / 130);
-      var scale = 1 + 0.22 * t * t;
-      item.style.transform = "translateY(" + (-8 * t).toFixed(2) + "px) scale(" + scale.toFixed(3) + ")";
-    });
-  }
-  dock.addEventListener("pointermove", magnify);
-  dock.addEventListener("pointerdown", magnify);
-  dock.addEventListener("pointerleave", function () {
-    items.forEach(function (item) { item.style.transform = ""; });
-  });
-})();
+

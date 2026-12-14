@@ -153,7 +153,6 @@ body.shopbody,body.docpage{align-items:flex-start}
   transform:translateX(-120%) rotate(8deg);animation:btnSheen 7s ease-in-out infinite}
 @keyframes btnSheen{0%,55%{transform:translateX(-120%) rotate(8deg)}85%,100%{transform:translateX(120%) rotate(8deg)}}
 .btn svg{color:var(--red);position:relative;z-index:1}
-.btn span,.btn{position:relative}
 .btn:hover{filter:brightness(1.03);box-shadow:0 24px 52px -20px rgba(255,255,255,.6),0 1px 0 #fff inset}
 .btn:active{transform:scale(.972)}
 .btn.ghost{background:rgba(255,255,255,.055);color:var(--ink);border:1px solid rgba(255,255,255,.15);

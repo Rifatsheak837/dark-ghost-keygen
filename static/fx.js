@@ -12,12 +12,23 @@
       : null;
     if (!el) return;
     var box = el.getBoundingClientRect();
-    var size = Math.max(box.width, box.height) * 2;
+    var x = e.clientX - box.left, y = e.clientY - box.top;
+    // Reach only the farthest corner so the ripple never exceeds the control.
+    var reach = Math.max(
+      Math.hypot(x, y),
+      Math.hypot(box.width - x, y),
+      Math.hypot(x, box.height - y),
+      Math.hypot(box.width - x, box.height - y)
+    );
+    var size = reach * 2;
     var span = document.createElement("span");
     span.className = "ripple";
+    // Inline, so no stylesheet rule can knock it back into normal flow and
+    // stretch the control (that is what made the button balloon on tap).
+    span.style.position = "absolute";
     span.style.width = span.style.height = size + "px";
-    span.style.left = (e.clientX - box.left - size / 2) + "px";
-    span.style.top = (e.clientY - box.top - size / 2) + "px";
+    span.style.left = (x - reach) + "px";
+    span.style.top = (y - reach) + "px";
     el.appendChild(span);
     setTimeout(function () { span.remove(); }, 650);
   }, true);

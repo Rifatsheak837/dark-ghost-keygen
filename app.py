@@ -73,9 +73,11 @@ REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
 SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9bddm").strip()
-# Second shared ad link. The two are offered alternately so traffic is split
-# between the shorteners.
+# Shared ad links. They are offered in rotation, so each "Continue" sends the
+# visitor to the next platform and traffic is split across all of them.
 SHRINKME_LINK = (os.environ.get("SHRINKME_LINK") or "https://shrinki.cc/darkghost").strip()
+GPLINKS_LINK = (os.environ.get("GPLINKS_LINK") or "https://gplinks.co/Darkghost").strip()
+VPLINK_LINK = (os.environ.get("VPLINK_LINK") or "https://vplink.in/oQAVic").strip()
 BUY_TELEGRAM = (os.environ.get("BUY_TELEGRAM") or "https://t.me/dark_leader65").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
 TURNSTILE_SECRET_KEY = (os.environ.get("CF_TURNSTILE_SECRET") or "").strip()
@@ -339,18 +341,33 @@ _ad_link_lock = threading.Lock()
 _ad_link_turn = 0
 
 
-def next_ad_link():
-    """Return the next shared ad link, alternating between the configured ones.
-
-    Both links lead to the same hidden gateway, so visitors are simply split
-    between shorteners.
-    """
-    global _ad_link_turn
-    links = [
+def ad_links():
+    """Every configured shared ad link, in rotation order."""
+    return [
         (url, name)
-        for url, name in ((SHRTFLY_STATIC_URL, "shrtfly"), (SHRINKME_LINK, "shrinkme"))
+        for url, name in (
+            (SHRTFLY_STATIC_URL, "shrtfly"),
+            (SHRINKME_LINK, "shrinkme"),
+            (GPLINKS_LINK, "gplinks"),
+            (VPLINK_LINK, "vplink"),
+        )
         if url
     ]
+
+
+def ads_ready():
+    """True when at least one ad step is available."""
+    return bool(ad_links() or SHRTFLY_API_KEY)
+
+
+def next_ad_link():
+    """Return the next shared ad link, rotating through every configured one.
+
+    All links lead to the same hidden gateway, so each "Continue" sends the
+    visitor to the next platform and traffic is split across all of them.
+    """
+    global _ad_link_turn
+    links = ad_links()
     if not links:
         return None, None
     with _ad_link_lock:
@@ -405,6 +422,8 @@ def shrtfly_shorten(destination):
 DEFAULT_REFERER_HOSTS = (
     "shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net", "napmap.net",
     "shrinkme.io", "shrinki.cc", "shrinke.me", "shrinkme.click", "themezon.net",
+    "gplinks.co", "gplinks.in", "gplink.in", "gplinks.com",
+    "vplink.in", "vplink.co",
 )
 # Extra hosts can be added without a deploy: GATE_REFERER_HOSTS="a.com,b.com"
 GATE_REFERER_HOSTS = tuple(dict.fromkeys(
@@ -514,7 +533,7 @@ def state_payload(now):
         "reset_in": max(0, WINDOW_SECONDS - (now - window_start)),
         "blocked": blocked_until > now,
         "retry_after": max(0, blocked_until - now),
-        "ready": bool(SHRTFLY_API_KEY or SHRTFLY_STATIC_URL or SHRINKME_LINK)
+        "ready": ads_ready()
         and not (firebase.configured and not firebase.enabled)
         and (bool(TURNSTILE_SECRET_KEY) or not TURNSTILE_REQUIRED),
     }
@@ -721,7 +740,7 @@ def api_start():
         log.info("blocked ip=%s after %s keys", ip, count)
         return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
 
-    if not (SHRTFLY_API_KEY or SHRTFLY_STATIC_URL or SHRINKME_LINK) or not GATE_SLUG:
+    if not ads_ready() or not GATE_SLUG:
         return jsonify({"ok": False, "error": "not_configured"}), 503
     if firebase.configured and not firebase.enabled:
         log.error("start refused: firebase is configured but not usable")

@@ -2,13 +2,22 @@
 import unittest
 from tests.helpers import dg, MemoryStore
 
+BROWSER = {
+    "Sec-Fetch-Site": "cross-site",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Dest": "document",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/150.0.0.0 Mobile Safari/537.36",
+}
+
 class GatewayCredit(unittest.TestCase):
     def setUp(self):
         dg.store = MemoryStore()
         self.c = dg.app.test_client()
 
-    def _challenge(self, provider):
-        dg.store.challenge_add("cid1", "1.2.3.4", "dev", provider, 0, 10 ** 12)
+    def _challenge(self, provider, age=10):
+        now = dg.now_ts()
+        dg.store.challenge_add("cid1", "1.2.3.4", "dev", provider, now - age, now + 10 ** 6)
         with self.c.session_transaction() as s:
             s["pending"] = "cid1"; s["d"] = "dev"
 
@@ -19,11 +28,21 @@ class GatewayCredit(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
-    def test_no_referer_cross_site_is_rejected(self):
+    def test_no_referer_browser_navigation_credits(self):
         self._challenge("vplink")
-        r = self.c.get("/g/testgate", headers={"Sec-Fetch-Site": "cross-site",
-                                               "CF-Connecting-IP": "1.2.3.4"})
+        r = self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(r.status_code, 302)
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+
+    def test_no_referer_without_browser_headers_is_rejected(self):
+        self._challenge("vplink")
+        self.c.get("/g/testgate", headers={"Sec-Fetch-Site": "cross-site",
+                                           "CF-Connecting-IP": "1.2.3.4"})
+        self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
+
+    def test_no_referer_after_window_is_rejected(self):
+        self._challenge("vplink", age=400)
+        self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 
     def test_repeat_provider_credits_zero(self):

@@ -71,6 +71,7 @@ WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
+HEADERLESS_MAX_SECONDS = _int_env("HEADERLESS_MAX_SECONDS", 300)  # browser-only fallback window
 # A season (the coin balance) and a purchased key's "Your keys" display window.
 SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
@@ -358,8 +359,8 @@ def ad_links():
     return [
         (url, name)
         for url, name in (
-            (SHRTFLY_STATIC_URL, "shrtfly"),
             (SHRINKME_LINK, "shrinkme"),
+            (SHRTFLY_STATIC_URL, "shrtfly"),
             (GPLINKS_LINK, "gplinks"),
             (VPLINK_LINK, "vplink"),
         )
@@ -462,13 +463,29 @@ def provider_for_host(host):
     return None
 
 
+def browser_navigation():
+    """True for a top-level browser navigation (not a bot/tool fetch).
+
+    Browsers send ``Sec-Fetch-Mode: navigate``, ``Sec-Fetch-Dest: document`` and
+    an ``Accept`` that includes ``text/html``. Link resolvers, scrapers and
+    headless HTTP clients usually omit these. This is a heuristic, not an
+    identity check: a real browser always passes, a bare HTTP client does not.
+    """
+    mode = (request.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+    dest = (request.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+    accept = (request.headers.get("Accept") or "").lower()
+    ua = request.headers.get("User-Agent") or ""
+    return mode == "navigate" and dest == "document" and "text/html" in accept and len(ua) >= 16
+
+
 def return_is_legit():
     """Check that the gateway was reached by returning from the ad step.
 
-    A return is trusted only when it carries a Referer whose host maps to a
-    known ad/shortener provider (``PROVIDER_HOSTS``). Headerless returns (typed
-    URLs, link-resolver opens, app-opened links and bypass bots) send no
-    Referer or ``Sec-Fetch-Site: none`` and are always rejected.
+    A return is trusted when it carries a Referer from a mapped provider, or
+    when it is a real top-level browser navigation arriving cross-site with no
+    Referer (some shorteners such as ShrtFly strip it). A bare HTTP client
+    (link-resolver, scraper, bypass bot) does not look like a browser
+    navigation and is rejected.
     """
     site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
     ref = (request.headers.get("Referer") or "").strip()
@@ -483,6 +500,8 @@ def return_is_legit():
         if provider_for_host(host) is not None:
             return True, "referer"
         return False, "referer"
+    if site in ("cross-site", "same-site") and browser_navigation():
+        return True, "cross-site"
     return False, "no-referer"
 
 
@@ -936,12 +955,23 @@ def gateway(slug):
         return redirect("/")
 
     # A real return must map to a known provider and match the sponsor this
-    # challenge was started for. A headerless, unknown or mismatched return is
-    # never credited.
-    provider = provider_for_host(ref_host)
-    if provider is None or provider != c_provider:
-        session["error"] = "invalid"
-        return redirect("/")
+    # challenge was started for. A headerless return is only trusted when it
+    # is a real browser navigation (browser_navigation in return_is_legit) and
+    # arrives inside a short window — a link-resolver bot that hands the link
+    # back takes far longer.
+    if why == "cross-site":
+        if now - created_at > HEADERLESS_MAX_SECONDS:
+            store.challenge_delete(cid)
+            session.pop("pending", None)
+            log.info("gateway blocked (stale-headerless) ip=%s age=%ss", ip, now - created_at)
+            session["error"] = "return"
+            return redirect("/")
+        provider = c_provider
+    else:
+        provider = provider_for_host(ref_host)
+        if provider is None or provider != c_provider:
+            session["error"] = "invalid"
+            return redirect("/")
 
     window_start, count, blocked_until = rate_snapshot(ip, now)
     if count >= DAILY_LIMIT:

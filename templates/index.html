@@ -9,9 +9,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid22">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid23">
 </head>
-<body>
+<body class="homepage">
 <div class="scene" aria-hidden="true">
   <div class="aurora a1"></div>
   <div class="aurora a2"></div>
@@ -121,8 +121,10 @@
         <h2>We couldn't confirm the sponsor</h2>
         <p id="err-msg" class="body">This protection prevents bots, fraud and illegal bypass methods. If you are a legitimate user, please try clearing your browser data and try again, or report it in our Telegram.</p>
         <p id="err-detail" class="micro" hidden></p>
-        <a class="btn" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Join Telegram</a>
-        <button id="retry" class="btn ghost" type="button">Try again</button>
+        <div class="btnrow">
+          <a class="btn ghost" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Join Telegram</a>
+          <button id="retry" class="btn" type="button">Try again</button>
+        </div>
       </div>
 
       <div id="view-blocked" class="view">
@@ -169,7 +171,7 @@
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 {% endif %}
 <script id="boot" type="application/json">{{ boot|tojson }}</script>
-<script src="{{ url_for('static', filename='app.js') }}?v=14"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=15"></script>
 <script src="{{ url_for('static', filename='chip.js') }}?v=2" defer></script>
 <script src="{{ url_for('static', filename='liquid.js') }}?v=3" defer></script>
 <script src="{{ url_for('static', filename='fx.js') }}?v=6" defer></script>

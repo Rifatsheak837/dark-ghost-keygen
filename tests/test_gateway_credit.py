@@ -29,19 +29,25 @@ class GatewayCredit(unittest.TestCase):
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
     def test_no_referer_browser_navigation_credits(self):
-        self._challenge("vplink")
+        self._challenge("shrtfly")
         r = self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
+    def test_headerless_on_referer_provider_is_rejected(self):
+        # ShrinkMe/GPLinks/VPLink genuinely send a Referer; headerless is a bypass.
+        self._challenge("shrinkme")
+        self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
+        self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
+
     def test_no_referer_without_browser_headers_is_rejected(self):
-        self._challenge("vplink")
+        self._challenge("shrtfly")
         self.c.get("/g/testgate", headers={"Sec-Fetch-Site": "cross-site",
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 
     def test_no_referer_after_window_is_rejected(self):
-        self._challenge("vplink", age=400)
+        self._challenge("shrtfly", age=400)
         self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 

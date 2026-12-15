@@ -916,12 +916,15 @@ def gateway(slug):
     site = (request.headers.get("Sec-Fetch-Site") or "-").lower()
     mode = (request.headers.get("Sec-Fetch-Mode") or "-").lower()
     dest = (request.headers.get("Sec-Fetch-Dest") or "-").lower()
+    sfc = (request.headers.get("Sec-Fetch-User") or "-").strip()
+    accept = (request.headers.get("Accept") or "-")[:20]
+    ch_ua = (request.headers.get("Sec-Ch-Ua") or "-")[:24]
     ua = (request.headers.get("User-Agent") or "-")[:60]
     if not legit:
-        log.info("gateway blocked (%s) ip=%s site=%s mode=%s dest=%s ref=%s ua=%s", why, ip, site, mode, dest, ref_host, ua)
+        log.info("gateway blocked (%s) ip=%s site=%s mode=%s dest=%s sfc=%s ref=%s accept=%s ch=%s ua=%s", why, ip, site, mode, dest, sfc, ref_host, accept, ch_ua, ua)
         session["error"] = "return"
         return redirect("/")
-    log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s ref=%s ua=%s", why, ip, site, mode, dest, ref_host, ua)
+    log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s sfc=%s ref=%s accept=%s ch=%s ua=%s", why, ip, site, mode, dest, sfc, ref_host, accept, ch_ua, ua)
 
     cid = session.get("pending")
     row = store.challenge_get(cid) if cid else None
@@ -960,6 +963,15 @@ def gateway(slug):
     # arrives inside a short window — a link-resolver bot that hands the link
     # back takes far longer.
     if why == "cross-site":
+        # Only ShrtFly is known to strip the Referer on a genuine return. The
+        # other providers send a mapped Referer, so a headerless hit for them
+        # is a bypass (the link-resolver bot).
+        if c_provider != "shrtfly":
+            store.challenge_delete(cid)
+            session.pop("pending", None)
+            log.info("gateway blocked (headerless-provider) ip=%s provider=%s age=%ss", ip, c_provider, now - created_at)
+            session["error"] = "invalid"
+            return redirect("/")
         if now - created_at > HEADERLESS_MAX_SECONDS:
             store.challenge_delete(cid)
             session.pop("pending", None)

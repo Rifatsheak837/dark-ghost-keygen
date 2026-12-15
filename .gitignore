@@ -11,3 +11,4 @@ firebase-database.rules.json
 firebase-sa*.json
 
 docs/
+.superpowers/

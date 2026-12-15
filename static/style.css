@@ -93,13 +93,29 @@ body.shopbody,body.docpage{align-items:flex-start}
 .reveal-init.in{transform:none}
 
 /* ---------- corner actions ---------- */
-.topactions{position:fixed;top:12px;right:12px;z-index:40;display:flex;gap:7px}
+.topactions{position:fixed;top:12px;right:12px;z-index:40;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;max-width:calc(100vw - 24px)}
 .action{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;letter-spacing:.3px;color:#cfd2d8;text-decoration:none;background:rgba(11,13,18,.86);transition:.18s;white-space:nowrap}
 .action svg{color:var(--muted)}
 .action:hover{color:var(--ink);border-color:rgba(255,255,255,.22)}
 .action.buy{border-color:rgba(255,59,78,.35);color:#ff9aa2;background:rgba(255,59,78,.09)}
 .action.buy svg{color:var(--red)}
 .action.buy:hover{background:rgba(255,59,78,.15);border-color:rgba(255,59,78,.55);color:#ffc2c6}
+.action[aria-current="page"]{color:var(--ink);border-color:rgba(255,255,255,.34);background:rgba(255,255,255,.1)}
+
+/* ---------- balance chip ---------- */
+.coinchip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(11,13,18,.86);color:#dfe5ef;
+  text-decoration:none;font-size:11.5px;font-weight:600;letter-spacing:.2px;
+  font-variant-numeric:tabular-nums;white-space:nowrap;transition:.18s}
+.coinchip:hover{border-color:rgba(255,255,255,.3);color:#fff}
+.coinchip .diam{width:10px;height:10px;flex:0 0 10px;display:inline-block;transform:rotate(45deg);
+  border-radius:2px;background:linear-gradient(160deg,#f4f6fb,#8b93a5);
+  box-shadow:0 0 10px rgba(255,255,255,.28)}
+.coinchip .chipleft{font-family:var(--mono);font-size:10.5px;font-weight:500;color:var(--muted)}
+.coinchip.hot{border-color:rgba(255,59,78,.55);color:#ffb3ba;background:rgba(255,59,78,.1);
+  box-shadow:0 0 18px rgba(255,59,78,.24)}
+.coinchip.hot .chipleft{color:#ff9aa2}
+.coinchip.hot .diam{background:linear-gradient(160deg,#ffd0d4,#ff6a78);box-shadow:0 0 12px rgba(255,59,78,.5)}
 
 /* ---------- header ---------- */
 .head{display:flex;align-items:center;gap:13px;margin:0 0 18px}
@@ -424,8 +440,231 @@ body.shopbody,body.docpage{align-items:flex-start}
 @keyframes fxdrift{0%,100%{transform:none}35%{transform:translateY(var(--fxd,-2px)) rotate(-.4deg)}65%{transform:translateY(calc(var(--fxd,-2px) * -1)) rotate(.4deg)}}
 .fx-edge{box-shadow:0 0 0 1px var(--fx),0 0 44px -10px var(--fx),0 44px 100px -46px rgba(0,0,0,.95)!important}
 
+/* ---------- manage / coin shop ---------- */
+.wrap.managewrap{max-width:360px}
+@media (min-width:520px){ .wrap.managewrap{max-width:560px} }
+.managecard{margin-bottom:0;padding:24px 22px 22px;border-radius:30px}
+.managecard h3{margin:12px 0 0;font-size:20px;letter-spacing:-.4px}
+.managecard>p{margin:10px 0 0;font-size:13px;color:var(--muted);line-height:1.62}
+.managelbl{font-family:var(--mono);font-size:9.5px;letter-spacing:1.7px;text-transform:uppercase;
+  color:var(--faint);margin:20px 0 9px}
+.pkgs{display:flex;flex-direction:column;gap:9px}
+.pkg{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;
+  gap:12px;width:100%;text-align:left;font:inherit;color:var(--ink);cursor:pointer;
+  padding:13px 15px;border-radius:16px;
+  background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02));
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 1px 0 rgba(255,255,255,.1) inset;
+  transition:transform .18s var(--ease),border-color .2s,background .25s,box-shadow .25s,opacity .2s}
+.pkg:hover{border-color:rgba(255,255,255,.26)}
+.pkg:active{transform:scale(.985)}
+.pkg .ph{font-size:18px;font-weight:600;color:#fff;letter-spacing:-.3px;line-height:1.05}
+.pkg .ph small{display:block;font-family:var(--mono);font-size:8.5px;font-weight:500;letter-spacing:1px;
+  text-transform:uppercase;color:var(--faint);margin-top:3px}
+.pkg .pp{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#cfd6e2;
+  font-variant-numeric:tabular-nums}
+.pkg.sel{border-color:rgba(255,255,255,.5);
+  background:linear-gradient(160deg,rgba(255,255,255,.145),rgba(255,255,255,.04));
+  box-shadow:0 16px 42px -22px #000,0 0 0 1px rgba(255,255,255,.18),0 1px 0 rgba(255,255,255,.18) inset}
+.pkg.sel .pp{color:#fff}
+.pkg.poor{opacity:.42}
+.pkg.poor:hover{border-color:rgba(255,255,255,.2)}
+.pkg.poor.sel{opacity:1}
+.managecard .btn{margin-top:16px}
+.buywarn{margin:12px 0 0;font-size:12px;font-weight:600;color:#ff9aa2;line-height:1.5}
+.buywarn[hidden]{display:none}
+
+.congrats{margin-top:14px;padding:22px 20px;border-radius:30px}
+.congrats[hidden]{display:none}
+.congrats.in{animation:materialize .55s var(--spring) both}
+.congrats .chead{text-align:center;padding:2px 0 0}
+.congrats .ctitle{font-size:19px;font-weight:600;letter-spacing:-.3px;color:#fff}
+.congrats .csub{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
+.grow{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:16px;padding:17px 14px;
+  border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 -14px 34px rgba(0,0,0,.32) inset}
+.grow .gk{font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:1.5px;color:#fff;
+  text-align:center;word-break:break-all;text-shadow:0 0 24px rgba(255,80,95,.4)}
+.grow .gt{margin-top:5px;font-size:10.5px;color:var(--muted);text-align:center}
+.congrats .btn{margin-top:14px}
+.congrats .csaved{margin:11px 0 0;font-size:12px;color:var(--muted);text-align:center}
+.congrats .csaved b{color:#ffb3ba;font-variant-numeric:tabular-nums}
+
+.keyscard{margin-top:14px;padding:20px 18px;border-radius:28px}
+.keyscard .klbl{font-family:var(--mono);font-size:9.5px;letter-spacing:1.7px;text-transform:uppercase;
+  color:var(--faint);margin:0 0 11px}
+.keyrow{display:flex;align-items:center;gap:11px;padding:12px 13px;border-radius:15px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);margin-bottom:9px}
+.keyrow:last-child{margin-bottom:0}
+.keyrow .kmain{min-width:0}
+.keyrow .kk{font-family:var(--mono);font-size:12.5px;font-weight:600;color:#fff;letter-spacing:.4px;
+  word-break:break-all}
+.keyrow .kt{margin-top:3px;font-size:9.5px;color:var(--muted)}
+.keyrow .kleft{margin-left:auto;flex:0 0 auto;font-family:var(--mono);font-size:11px;color:#ffb3ba;
+  font-variant-numeric:tabular-nums}
+.keyrow .kcopy{flex:0 0 auto;font-family:var(--sans);font-size:10.5px;font-weight:600;color:#0a0b10;
+  background:#e7eaf1;border:0;border-radius:9px;padding:6px 10px;cursor:pointer;transition:filter .2s}
+.keyrow .kcopy:hover{filter:brightness(1.05)}
+.keysempty{margin:2px 0 0;font-size:12px;color:var(--faint);line-height:1.55}
+.keysempty[hidden]{display:none}
+
+/* ---------- balance chip dashboard popover ---------- */
+.chipwrap{position:relative;display:inline-flex}
+.coinchip{font:inherit;cursor:pointer}
+.coinpop{position:absolute;top:calc(100% + 10px);right:0;z-index:60;width:224px;
+  padding:14px 15px 13px;border-radius:18px;color:var(--ink);
+  background:linear-gradient(160deg,rgba(24,27,35,.98),rgba(9,10,15,.98));
+  -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 34px 76px -34px rgba(0,0,0,.95),0 1px 0 rgba(255,255,255,.14) inset;
+  display:none}
+.coinpop.open{display:block;animation:poptop .28s var(--spring) both}
+@keyframes poptop{from{opacity:0;transform:translateY(-7px) scale(.965)}to{opacity:1;transform:none}}
+.coinpop .poptop{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.coinpop .poplbl{font-family:var(--mono);font-size:9.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--faint)}
+.coinpop .popbal{font-size:19px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.coinpop .poprow{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 0;border-top:1px solid var(--line-soft)}
+.coinpop .popk{font-size:12px;color:var(--muted)}
+.coinpop .popv{font-family:var(--mono);font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums}
+.coinpop .poptimer.idle{color:var(--faint)}
+.coinpop .popnote{margin:9px 0 0;font-size:10.5px;color:var(--faint);line-height:1.45}
+.coinpop .popnote[hidden]{display:none}
+.coinpop .popopen{display:block;margin-top:12px;text-align:center;text-decoration:none;
+  font-size:12.5px;font-weight:600;color:#0a0b10;letter-spacing:.1px;
+  background:linear-gradient(180deg,#fff,#e7eaf1);border-radius:12px;padding:10px 12px;
+  box-shadow:0 12px 26px -16px rgba(255,255,255,.5);transition:filter .2s}
+.coinpop .popopen:hover{filter:brightness(1.04)}
+
+/* ---------- contact ---------- */
+.contactcard{max-width:520px;margin:0 auto;padding:24px 22px 22px;border-radius:30px}
+.contactcard h3{margin:12px 0 0;font-size:20px;letter-spacing:-.4px}
+.contactcard p{margin:10px 0 0;font-size:13px;color:var(--muted);line-height:1.62}
+.contactcard .btn{margin-top:18px}
+.contactcard .micro{margin-top:12px}
+
+/* ---------- vault (coin shop + key receipt) ----------
+   The Buy key page reads as one charcoal "vault" card on a clean, dark screen.
+   Every value below is ported from the approved mockup and scoped to
+   .vaultcard, so the home / contact / reset pages keep their normal look. */
+body.vault .aurora{display:none}
+body.vault .action.buy{border-color:rgba(255,255,255,.34);color:#fff;background:rgba(255,255,255,.1)}
+body.vault .action.buy svg{color:#e7eaf1}
+body.vault .action.buy:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5);color:#fff}
+body.vault .action[aria-current="page"]{color:#fff;border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.14)}
+
+.vaultcard{border-radius:26px;padding:16px;background:linear-gradient(180deg,#101218,#0a0b10);
+  border:1px solid #23262f;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}
+.vaultcard .diam{width:11px;height:11px;display:inline-block;transform:rotate(45deg);
+  border-radius:2px;background:linear-gradient(160deg,#f4f6fb,#8b93a5)}
+
+.vaultcard .vlbl{font-size:9px;letter-spacing:1px;text-transform:uppercase;opacity:.5;
+  color:#cfd6e2;margin:14px 0 7px}
+.vaultcard .vlbl:first-child{margin-top:0}
+
+.vaultcard .pkgs{display:block}
+.vaultcard .pkg{display:flex;align-items:center;justify-content:space-between;width:100%;font:inherit;
+  text-align:left;color:#fff;cursor:pointer;border-radius:14px;padding:11px 12px;margin-bottom:8px;
+  background:linear-gradient(160deg,#191c24,#101218);border:1px solid #262a34;box-shadow:none;
+  transition:border-color .2s,box-shadow .25s,opacity .2s,transform .16s}
+.vaultcard .pkg:hover{border-color:rgba(255,255,255,.26)}
+.vaultcard .pkg:active{transform:scale(.99)}
+.vaultcard .pkg.sel{border-color:rgba(255,255,255,.5);box-shadow:0 10px 30px -14px #000}
+.vaultcard .pkg.poor{opacity:.5}
+.vaultcard .pkg.poor.sel{opacity:1}
+.vaultcard .pkg .h{font-size:16px;font-weight:700;color:#fff}
+.vaultcard .pkg .h small{display:block;font-size:8.5px;font-weight:600;letter-spacing:.6px;
+  text-transform:uppercase;opacity:.5;margin-top:2px}
+.vaultcard .pkg .price{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:#cfd6e2}
+
+.vaultcard .buywarn{margin:4px 0 0;font-size:11px;font-weight:600;color:#ff9aa2;line-height:1.5}
+.vaultcard .buywarn[hidden]{display:none}
+
+.vaultcard .btn{display:block;width:100%;margin-top:12px;border:0;cursor:pointer;border-radius:14px;
+  padding:12px;text-align:center;font-family:inherit;font-size:12.5px;font-weight:700;color:#0a0b10;
+  background:linear-gradient(180deg,#ffffff,#dfe4ee);box-shadow:0 14px 30px -18px #ffffff88}
+.vaultcard .btn::after{display:none}
+.vaultcard .btn:disabled{opacity:.6;cursor:default}
+
+.vaultcard .congrats{margin-top:16px;padding:0;border-radius:0}
+.vaultcard .congrats[hidden]{display:none}
+.vaultcard .congrats.in{animation:materialize .55s var(--spring) both}
+.vaultcard .congrats .chead{text-align:center;padding:14px 10px 4px}
+.vaultcard .congrats .ctitle{font-size:17px;font-weight:700;color:#fff;letter-spacing:-.2px}
+.vaultcard .congrats .csub{margin:2px 0 12px;font-size:11.5px;color:#9aa3b2}
+
+.vaultcard .grow,
+.vaultcard .keyrow{display:flex;align-items:center;gap:10px;padding:10px;border-radius:13px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+.vaultcard .congrats .grow{justify-content:center}
+.vaultcard .keyrow{margin-bottom:8px}
+.vaultcard .keyrow:last-child{margin-bottom:0}
+.vaultcard .grow .k,
+.vaultcard .keyrow .k{font-family:ui-monospace,Menlo,monospace;font-size:11px;font-weight:700;
+  color:#fff;letter-spacing:.3px;word-break:break-all}
+.vaultcard .grow .t,
+.vaultcard .keyrow .t{font-size:9.5px;color:#9aa3b2;margin-top:3px}
+.vaultcard .keyrow .cn{margin-left:auto;flex:0 0 auto;font-size:10px;color:#ffb3ba;
+  font-variant-numeric:tabular-nums}
+.vaultcard .copy{flex:0 0 auto;font-family:inherit;font-size:9.5px;font-weight:700;color:#0a0b10;
+  background:#e7eaf1;border:0;border-radius:9px;padding:6px 9px;cursor:pointer;transition:filter .2s}
+.vaultcard .copy:hover{filter:brightness(1.05)}
+.vaultcard .congrats .btn{margin-top:12px}
+.vaultcard .congrats .csaved{margin:10px 0 0;font-size:11.5px;color:#9aa3b2;text-align:center}
+.vaultcard .congrats .csaved b{color:#ffb3ba;font-variant-numeric:tabular-nums}
+.vaultcard .keysempty{margin:2px 0 0;font-size:11.5px;color:var(--faint);line-height:1.55}
+.vaultcard .keysempty[hidden]{display:none}
+
+/* ---------- DG Coin received (home success view, mockup screen 1) ---------- */
+.view.vault{gap:12px}
+.view.vault .recv{display:flex;align-items:center;gap:11px;padding:14px;border-radius:15px;
+  background:linear-gradient(160deg,#191c24,#101218);border:1px solid rgba(255,255,255,.32)}
+.view.vault .recv .coin{width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;
+  place-items:center;background:linear-gradient(160deg,#f4f6fb,#8b93a5)}
+.view.vault .recv .coin .diam{width:14px;height:14px;display:inline-block;transform:rotate(45deg);
+  border-radius:2px;background:linear-gradient(160deg,#f4f6fb,#8b93a5)}
+.view.vault .recv .big{font-size:14px;font-weight:700;color:#fff;letter-spacing:-.2px}
+.view.vault .recv .sub{margin-top:3px;font-size:10px;color:#9aa3b2;line-height:1.45}
+.view.vault .btnrow{display:flex;gap:9px}
+.view.vault .btnrow .btn{flex:1;width:auto;margin:0}
+.view.vault .btn{border-radius:14px;padding:12px;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:12.5px;font-weight:700;color:#0a0b10;background:linear-gradient(180deg,#ffffff,#dfe4ee);
+  box-shadow:0 14px 30px -18px #ffffff88}
+.view.vault .btn::after{display:none}
+.view.vault .btn.ghost{background:rgba(255,255,255,.055);color:#e9edf5;border:1px solid rgba(255,255,255,.15);
+  box-shadow:none;font-weight:700;width:auto;min-width:0;align-self:stretch}
+.view.vault .body{margin:0;font-size:11.5px;color:#9aa3b2;line-height:1.6}
+
+/* Wider screens: scale the vault UI up so it fills the viewport like the mockup
+   instead of floating as a small card. Small phones keep the compact size. */
+@media (min-width:520px){
+  .vaultcard{padding:22px}
+  .vaultcard .vlbl{font-size:11px}
+  .vaultcard .diam{width:14px;height:14px}
+  .vaultcard .pkg{padding:15px 17px;margin-bottom:11px}
+  .vaultcard .pkg .h{font-size:21px}
+  .vaultcard .pkg .h small{font-size:10.5px}
+  .vaultcard .pkg .price{font-size:14.5px}
+  .vaultcard .btn{padding:15px;font-size:15px}
+  .vaultcard .buywarn{font-size:12.5px}
+  .vaultcard .congrats .ctitle{font-size:21px}
+  .vaultcard .congrats .csub{font-size:13px}
+  .vaultcard .grow .k,.vaultcard .keyrow .k{font-size:13.5px}
+  .vaultcard .grow .t,.vaultcard .keyrow .t{font-size:11px}
+  .vaultcard .keyrow .cn{font-size:12px}
+  .vaultcard .copy{font-size:11px;padding:7px 11px}
+  .view.vault .recv{padding:18px;gap:13px}
+  .view.vault .recv .coin{width:42px;height:42px;flex-basis:42px;border-radius:13px}
+  .view.vault .recv .big{font-size:16.5px}
+  .view.vault .recv .sub{font-size:11.5px}
+  .view.vault .btn{padding:14px;font-size:14px}
+  .view.vault .body{font-size:12.5px}
+}
+
 /* ---------- responsive ---------- */
 @media (max-width:520px){
+  body{padding-top:108px}
   .stats{grid-template-columns:1fr 1fr}
   .stats>div:nth-child(2){border-right:0}
   .stats>div:nth-child(1),.stats>div:nth-child(2){border-bottom:1px solid var(--line-soft)}
@@ -441,12 +680,12 @@ body.shopbody,body.docpage{align-items:flex-start}
 /* ---------- reduced motion / transparency ---------- */
 @media (prefers-reduced-motion:reduce){
   .aurora,.glass-sheen,.btn::after,.keybox::after{animation:none!important}
-  .enter,.view.active,.check-wrap{animation:none!important;transform:none!important}
+  .enter,.view.active,.check-wrap,.congrats.in,.coinpop.open{animation:none!important;transform:none!important}
   .reveal-init{transform:none!important;transition:none!important}
-  .btn,.plan,.action{transition:background .2s,border-color .2s,color .2s}
+  .btn,.plan,.action,.pkg,.coinchip,.coinpop .popopen{transition:background .2s,border-color .2s,color .2s}
 }
 @media (prefers-reduced-transparency:reduce){
-  .glass,.action{background:#12141c;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .glass,.action,.coinpop{background:#12141c;backdrop-filter:none;-webkit-backdrop-filter:none}
   .check-scrim{background:rgba(3,4,8,.92);backdrop-filter:none}
 }
 @media (prefers-contrast:more){

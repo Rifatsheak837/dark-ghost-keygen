@@ -8,12 +8,12 @@
   if (!input || !btn || !out) return;
 
   var MESSAGES = {
-    unknown: "We couldn't find that key. Check it and try again.",
-    format: "That doesn't look like a key. Paste it exactly as you got it.",
-    rate: "Too many resets from this connection. Wait a while and try again.",
-    capped: "This key has reached its reset limit and can't be moved again.",
-    backend: "The server couldn't be reached. Try again in a moment.",
-    not_configured: "Resets are unavailable right now."
+    unknown: "No key was found with that code. Please check it and try again.",
+    format: "That code is not in a valid format. Please paste it exactly as issued.",
+    rate: "Too many reset requests from this connection. Please try again later.",
+    capped: "This key has reached its reset limit and cannot be transferred again.",
+    backend: "The service is temporarily unavailable. Please try again in a moment.",
+    not_configured: "Key resets are currently unavailable."
   };
 
   var hideTimer = null;
@@ -82,10 +82,10 @@
         show("err", "This key has already been moved " + (d.limit || 3) + " times \u2014 it can't be reset again.");
         return;
       }
-      show("err", MESSAGES[d.error] || "Couldn't reset that key. Try again.");
+      show("err", MESSAGES[d.error] || "We could not reset that key. Please try again.");
     }).catch(function () {
       btn.disabled = false;
-      show("err", "Network problem. Try again.");
+      show("err", "Connection error. Please try again.");
     });
   }
 

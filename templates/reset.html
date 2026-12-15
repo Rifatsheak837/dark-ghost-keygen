@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid19">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid22">
 </head>
 <body class="shopbody">
 <div class="scene" aria-hidden="true">
@@ -21,11 +21,41 @@
 
 
 <nav class="topactions" aria-label="Quick actions">
+  <a class="action" href="/reset" aria-current="page">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+    Reset
+  </a>
   <a class="action buy" href="/buy">
     <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M21 11l-8.5-8.5A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .53.21 1.04.59 1.41L11 21a2 2 0 0 0 2.83 0L21 13.83A2 2 0 0 0 21 11zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></svg>
-    Buy key
+    Buy
   </a>
-  <a class="action" href="/">Home</a>
+  <a class="action" href="/contact">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.4L5 21l4.2-1.6c.9.2 1.8.3 2.8.3 5.5 0 10-3.8 10-8.5S17.5 3 12 3z"/></svg>
+    Contact
+  </a>
+  <div class="chipwrap">
+    <button class="coinchip" type="button" data-dgc-chip data-left="{{ boot.season.left }}" data-tag="{{ boot.season.tag }}" aria-expanded="false" aria-haspopup="true" aria-controls="dgc-pop" title="DG Coins">
+      <span class="diam" aria-hidden="true"></span>
+      <span class="chipbal" data-dgc-balance>{{ boot.season.balance }} DGC</span>
+      {%- if boot.season.left %}<span class="chipleft" data-dgc-left>{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}</span>{% endif %}
+    </button>
+    <div class="coinpop" id="dgc-pop" data-dgc-pop>
+      <div class="poptop">
+        <span class="poplbl">DG Coins</span>
+        <span class="popbal" data-dgc-panelbal>{{ boot.season.balance }} DGC</span>
+      </div>
+      <div class="poprow">
+        <span class="popk">Season</span>
+        <span class="popv" data-dgc-tag>#{{ boot.season.tag }}</span>
+      </div>
+      <div class="poprow">
+        <span class="popk">Timer</span>
+        <span class="popv poptimer{% if not boot.season.left %} idle{% endif %}" data-dgc-timer>{% if boot.season.left %}{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}{% else %}15:00{% endif %}</span>
+      </div>
+      <p class="popnote" data-dgc-note{% if boot.season.left %} hidden{% endif %}>Starts when you earn your next coin.</p>
+      <a class="popopen" href="/buy">Open Buy</a>
+    </div>
+  </div>
 </nav>
 
 <main class="wrap shop">
@@ -71,7 +101,8 @@
 </main>
 
 
-<script src="{{ url_for('static', filename='reset.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', filename='chip.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='reset.js') }}?v=4" defer></script>
 <script src="{{ url_for('static', filename='liquid.js') }}?v=3" defer></script>
 <script src="{{ url_for('static', filename='fx.js') }}?v=6" defer></script>
 </body>

@@ -7,8 +7,10 @@ Two interchangeable backends behind one small interface:
 * ``MemoryStore`` - process memory, used for local runs and as a safe fallback
                     if the database is unavailable. Data resets on restart.
 
-Only three small things are stored: the per-IP rate window, short lived ad
-challenges, and issued keys with their expiry.
+Only a handful of small things are stored: the per-IP rate window, the
+Continue-click limiter, short lived ad challenges, issued keys with their
+expiry, coin seasons (the per-device balance and the sponsors already paid),
+and the "Your keys" display records for purchased keys.
 """
 
 import logging
@@ -29,6 +31,8 @@ class MemoryStore:
         self._challenges = {}
         self._keys = {}
         self._clicks = {}
+        self._seasons = {}
+        self._managed = {}
 
     # rate ------------------------------------------------------------------ #
     def rate_get(self, ip):
@@ -65,9 +69,9 @@ class MemoryStore:
         return len(dead)
 
     # challenges ------------------------------------------------------------ #
-    def challenge_add(self, cid, ip, device, created_at, expires_at):
+    def challenge_add(self, cid, ip, device, provider, created_at, expires_at):
         with self._lock:
-            self._challenges[cid] = [ip, device, int(created_at), int(expires_at), None]
+            self._challenges[cid] = [ip, device, provider, int(created_at), int(expires_at), None]
 
     def challenge_get(self, cid):
         with self._lock:
@@ -78,7 +82,7 @@ class MemoryStore:
         with self._lock:
             row = self._challenges.get(cid)
             if row:
-                row[4] = int(used_at)
+                row[5] = int(used_at)
 
     def challenge_delete(self, cid):
         with self._lock:
@@ -86,7 +90,7 @@ class MemoryStore:
 
     def challenges_expired_delete(self, now):
         with self._lock:
-            dead = [c for c, r in self._challenges.items() if r[3] < now]
+            dead = [c for c, r in self._challenges.items() if r[4] < now]
             for c in dead:
                 self._challenges.pop(c, None)
         return len(dead)
@@ -109,6 +113,68 @@ class MemoryStore:
             dead = [k for k, v in self._keys.items() if v[1] < now]
             for k in dead:
                 self._keys.pop(k, None)
+        return len(dead)
+
+    # seasons --------------------------------------------------------------- #
+    def season_get(self, device, now):
+        with self._lock:
+            row = self._seasons.get(device)
+            if not row or row[2] <= now:
+                return None
+            return (row[0], tuple(row[1]), row[2])
+
+    def season_credit(self, device, provider, now, ttl):
+        with self._lock:
+            row = self._seasons.get(device)
+            if not row or row[2] <= now:
+                row = [0, [], int(now) + int(ttl)]
+                self._seasons[device] = row
+            credited = provider not in row[1]
+            if credited:
+                row[1].append(provider)
+                row[0] += 1
+            row[2] = int(now) + int(ttl)
+            return (row[0], tuple(row[1]), row[2], credited)
+
+    def season_spend(self, device, cost, now):
+        with self._lock:
+            row = self._seasons.get(device)
+            if not row or row[2] <= now or row[0] < cost:
+                return False
+            row[0] -= cost
+            return True
+
+    def season_refund(self, device, amount, now):
+        with self._lock:
+            row = self._seasons.get(device)
+            if row and row[2] > now:
+                row[0] += amount
+
+    def season_prune(self, now):
+        with self._lock:
+            dead = [d for d, r in self._seasons.items() if r[2] <= now]
+            for d in dead:
+                self._seasons.pop(d, None)
+        return len(dead)
+
+    # managed keys ---------------------------------------------------------- #
+    def managed_add(self, device, key, expires_at, display_until):
+        with self._lock:
+            self._managed[(device, key)] = [int(expires_at), int(display_until)]
+
+    def managed_list(self, device, now):
+        with self._lock:
+            return [
+                (k, r[0], r[1])
+                for (d, k), r in self._managed.items()
+                if d == device and r[1] > now
+            ]
+
+    def managed_prune(self, now):
+        with self._lock:
+            dead = [mk for mk, r in self._managed.items() if r[1] <= now]
+            for mk in dead:
+                self._managed.pop(mk, None)
         return len(dead)
 
     def stats(self, now):
@@ -148,10 +214,11 @@ class PgStore:
                     blocked_until BIGINT NOT NULL)""")
                 cur.execute("""CREATE TABLE IF NOT EXISTS dg_challenges (
                     id TEXT PRIMARY KEY,
-                    ip TEXT, device TEXT,
+                    ip TEXT, device TEXT, provider TEXT,
                     created_at BIGINT NOT NULL,
                     expires_at BIGINT NOT NULL,
                     used_at BIGINT)""")
+                cur.execute("ALTER TABLE dg_challenges ADD COLUMN IF NOT EXISTS provider TEXT")
                 cur.execute("""CREATE TABLE IF NOT EXISTS dg_keys (
                     key TEXT PRIMARY KEY,
                     ip TEXT, device TEXT,
@@ -162,10 +229,18 @@ class PgStore:
                     window_start BIGINT NOT NULL,
                     count INT NOT NULL,
                     cooldown_until BIGINT NOT NULL)""")
+                cur.execute("""CREATE TABLE IF NOT EXISTS dg_seasons (
+                    id TEXT PRIMARY KEY, balance INT NOT NULL, providers TEXT NOT NULL,
+                    started_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
+                    updated_at BIGINT NOT NULL)""")
+                cur.execute("""CREATE TABLE IF NOT EXISTS dg_managed_keys (
+                    device TEXT, key TEXT, expires_at BIGINT, display_until BIGINT,
+                    PRIMARY KEY (device, key))""")
                 cur.execute("CREATE INDEX IF NOT EXISTS dg_keys_exp ON dg_keys(expires_at)")
                 cur.execute("CREATE INDEX IF NOT EXISTS dg_ch_exp ON dg_challenges(expires_at)")
                 cur.execute("CREATE INDEX IF NOT EXISTS dg_rate_win ON dg_rate(window_start)")
                 cur.execute("CREATE INDEX IF NOT EXISTS dg_clicks_win ON dg_clicks(window_start)")
+                cur.execute("CREATE INDEX IF NOT EXISTS dg_managed_disp ON dg_managed_keys(display_until)")
 
     # rate ------------------------------------------------------------------ #
     def rate_get(self, ip):
@@ -224,23 +299,26 @@ class PgStore:
             return n
 
     # challenges ------------------------------------------------------------ #
-    def challenge_add(self, cid, ip, device, created_at, expires_at):
+    def challenge_add(self, cid, ip, device, provider, created_at, expires_at):
         with closing(self._conn()) as conn, conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO dg_challenges (id, ip, device, created_at, expires_at) VALUES (%s,%s,%s,%s,%s)",
-                (cid, ip, device, int(created_at), int(expires_at)),
+                "INSERT INTO dg_challenges (id, ip, device, provider, created_at, expires_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                (cid, ip, device, provider, int(created_at), int(expires_at)),
             )
             conn.commit()
 
     def challenge_get(self, cid):
         with closing(self._conn()) as conn, conn.cursor() as cur:
             cur.execute(
-                "SELECT ip, device, created_at, expires_at, used_at FROM dg_challenges WHERE id=%s", (cid,)
+                "SELECT ip, device, provider, created_at, expires_at, used_at "
+                "FROM dg_challenges WHERE id=%s",
+                (cid,),
             )
             row = cur.fetchone()
             if not row:
                 return None
-            return (row[0], row[1], int(row[2]), int(row[3]), int(row[4]) if row[4] else None)
+            return (row[0], row[1], row[2], int(row[3]), int(row[4]), int(row[5]) if row[5] else None)
 
     def challenge_use(self, cid, used_at):
         with closing(self._conn()) as conn, conn.cursor() as cur:
@@ -283,6 +361,109 @@ class PgStore:
     def keys_expired_delete(self, now):
         with closing(self._conn()) as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM dg_keys WHERE expires_at < %s", (int(now),))
+            n = cur.rowcount
+            conn.commit()
+            return n
+
+    # seasons --------------------------------------------------------------- #
+    def season_get(self, device, now):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT balance, providers, expires_at FROM dg_seasons WHERE id=%s AND expires_at>%s",
+                (device, int(now)),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            providers = tuple(p for p in (row[1] or "").split(",") if p)
+            return (int(row[0]), providers, int(row[2]))
+
+    def season_credit(self, device, provider, now, ttl):
+        now = int(now)
+        expires_at = now + int(ttl)
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT balance, providers, expires_at, started_at FROM dg_seasons WHERE id=%s FOR UPDATE",
+                (device,),
+            )
+            row = cur.fetchone()
+            if row and int(row[2]) > now:
+                balance = int(row[0])
+                providers = [p for p in (row[1] or "").split(",") if p]
+                started_at = int(row[3])
+            else:
+                balance = 0
+                providers = []
+                started_at = now
+            credited = provider not in providers
+            if credited:
+                providers.append(provider)
+                balance += 1
+            cur.execute(
+                """INSERT INTO dg_seasons (id, balance, providers, started_at, expires_at, updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT (id) DO UPDATE SET
+                     balance=EXCLUDED.balance,
+                     providers=EXCLUDED.providers,
+                     started_at=EXCLUDED.started_at,
+                     expires_at=EXCLUDED.expires_at,
+                     updated_at=EXCLUDED.updated_at""",
+                (device, balance, ",".join(providers), started_at, expires_at, now),
+            )
+            conn.commit()
+            return (balance, tuple(providers), expires_at, credited)
+
+    def season_spend(self, device, cost, now):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE dg_seasons SET balance=balance-%s, updated_at=%s "
+                "WHERE id=%s AND expires_at>%s AND balance>=%s",
+                (int(cost), int(now), device, int(now), int(cost)),
+            )
+            ok = cur.rowcount == 1
+            conn.commit()
+            return ok
+
+    def season_refund(self, device, amount, now):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE dg_seasons SET balance=balance+%s, updated_at=%s WHERE id=%s AND expires_at>%s",
+                (int(amount), int(now), device, int(now)),
+            )
+            conn.commit()
+
+    def season_prune(self, now):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM dg_seasons WHERE expires_at <= %s", (int(now),))
+            n = cur.rowcount
+            conn.commit()
+            return n
+
+    # managed keys ---------------------------------------------------------- #
+    def managed_add(self, device, key, expires_at, display_until):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO dg_managed_keys (device, key, expires_at, display_until)
+                   VALUES (%s,%s,%s,%s)
+                   ON CONFLICT (device, key) DO UPDATE SET
+                     expires_at=EXCLUDED.expires_at,
+                     display_until=EXCLUDED.display_until""",
+                (device, key, int(expires_at), int(display_until)),
+            )
+            conn.commit()
+
+    def managed_list(self, device, now):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT key, expires_at, display_until FROM dg_managed_keys "
+                "WHERE device=%s AND display_until>%s",
+                (device, int(now)),
+            )
+            return [(row[0], int(row[1]), int(row[2])) for row in cur.fetchall()]
+
+    def managed_prune(self, now):
+        with closing(self._conn()) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM dg_managed_keys WHERE display_until <= %s", (int(now),))
             n = cur.rowcount
             conn.commit()
             return n

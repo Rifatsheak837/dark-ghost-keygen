@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid19">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid22">
 </head>
 <body>
 <div class="scene" aria-hidden="true">
@@ -23,12 +23,39 @@
 <nav class="topactions" aria-label="Quick actions">
   <a class="action" href="/reset">
     <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
-    Reset key
+    Reset
   </a>
   <a class="action buy" href="/buy">
     <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M21 11l-8.5-8.5A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .53.21 1.04.59 1.41L11 21a2 2 0 0 0 2.83 0L21 13.83A2 2 0 0 0 21 11zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></svg>
-    Buy key
+    Buy
   </a>
+  <a class="action" href="/contact">
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.4L5 21l4.2-1.6c.9.2 1.8.3 2.8.3 5.5 0 10-3.8 10-8.5S17.5 3 12 3z"/></svg>
+    Contact
+  </a>
+  <div class="chipwrap">
+    <button class="coinchip" type="button" data-dgc-chip data-left="{{ boot.season.left }}" data-tag="{{ boot.season.tag }}" aria-expanded="false" aria-haspopup="true" aria-controls="dgc-pop" title="DG Coins">
+      <span class="diam" aria-hidden="true"></span>
+      <span class="chipbal" data-dgc-balance>{{ boot.season.balance }} DGC</span>
+      {%- if boot.season.left %}<span class="chipleft" data-dgc-left>{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}</span>{% endif %}
+    </button>
+    <div class="coinpop" id="dgc-pop" data-dgc-pop>
+      <div class="poptop">
+        <span class="poplbl">DG Coins</span>
+        <span class="popbal" data-dgc-panelbal>{{ boot.season.balance }} DGC</span>
+      </div>
+      <div class="poprow">
+        <span class="popk">Season</span>
+        <span class="popv" data-dgc-tag>#{{ boot.season.tag }}</span>
+      </div>
+      <div class="poprow">
+        <span class="popk">Timer</span>
+        <span class="popv poptimer{% if not boot.season.left %} idle{% endif %}" data-dgc-timer>{% if boot.season.left %}{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}{% else %}15:00{% endif %}</span>
+      </div>
+      <p class="popnote" data-dgc-note{% if boot.season.left %} hidden{% endif %}>Starts when you earn your next coin.</p>
+      <a class="popopen" href="/buy">Open Buy</a>
+    </div>
+  </div>
 </nav>
 
 <main class="wrap">
@@ -37,7 +64,7 @@
     <div class="mark"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost"></div>
     <div class="headtext">
       <h1>Darkghost Getkey</h1>
-      <p>Complete the verification step to receive your access key.</p>
+      <p>Complete the sponsored step to earn 1 DG Coin.</p>
     </div>
   </header>
 
@@ -52,7 +79,7 @@
 
       <div id="view-idle" class="view">
         <h2>Verification</h2>
-        <p class="body">Finish the sponsored step below. You&rsquo;ll return here automatically to collect your key.</p>
+        <p class="body">You&rsquo;ll return here automatically.</p>
         <div class="notice">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path fill="currentColor" d="M12 2l7 3v6c0 4.6-3 8.2-7 9-4-0.8-7-4.4-7-9V5l7-3zm0 2.2L7 6.3V11c0 3.5 2.2 6.4 5 7.1 2.8-.7 5-3.6 5-7.1V6.3l-5-2.1zm-1 4.3h2v5h-2v-5zm0 6.2h2V17h-2v-2.3z"/>
@@ -66,7 +93,7 @@
           Continue to step
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M5 12h12.2l-4.6-4.6L14 6l6 6-6 6-1.4-1.4 4.6-4.6H5z"/></svg>
         </button>
-        <p class="micro">One key per completed step · valid for 12 hours</p>
+        <p class="micro">1 DG Coin per step &middot; coins expire in 15 minutes</p>
       </div>
 
       <div id="view-waiting" class="view">
@@ -74,25 +101,33 @@
         <p class="body center">Opening the sponsored step&hellip;</p>
       </div>
 
-      <div id="view-result" class="view">
-        <div class="rhead"><span class="dot"></span>Access granted</div>
-        <div class="keybox"><code id="key" class="key">DARK-0000000000000</code></div>
-        <button id="copy" class="btn ghost" type="button">Copy key</button>
-        <div class="meta">
-          <span>Valid <b id="m-valid">&mdash;</b></span>
-          <span>Hidden in <b id="m-reveal">&mdash;</b></span>
+      <div id="view-success" class="view vault">
+        <div class="recv">
+          <span class="coin" aria-hidden="true"><span class="diam"></span></span>
+          <div>
+            <div class="big" id="success-title">{% if boot.credited %}You received 1 DG Coin{% else %}This sponsor was already credited{% endif %}</div>
+            <div class="sub" id="success-msg">{% if boot.credited %}Spend it on a key within 15 minutes.{% else %}Already credited. Try a different sponsor.{% endif %}</div>
+          </div>
         </div>
+        <div class="btnrow">
+          <a class="btn" href="/buy">Buy key</a>
+          <button id="success-continue" class="btn ghost" type="button">Continue</button>
+        </div>
+        <p class="body">Complete all four sponsors to unlock the 24-hour key.</p>
       </div>
 
       <div id="view-error" class="view">
         <div class="rhead warn"><span class="dot"></span>Couldn&rsquo;t confirm</div>
-        <p id="err-msg" class="body">The sponsored step was not completed.</p>
+        <h2>We couldn't confirm the sponsor</h2>
+        <p id="err-msg" class="body">This protection prevents bots, fraud and illegal bypass methods. If you are a legitimate user, please try clearing your browser data and try again, or report it in our Telegram.</p>
+        <p id="err-detail" class="micro" hidden></p>
+        <a class="btn" href="{{ boot.brand.telegram }}" target="_blank" rel="noopener">Join Telegram</a>
         <button id="retry" class="btn ghost" type="button">Try again</button>
       </div>
 
       <div id="view-blocked" class="view">
         <div class="rhead danger"><span class="dot"></span>Access locked</div>
-        <p class="body">Too many requests from this connection.</p>
+        <p class="body">Access temporarily restricted.</p>
         <div class="clock" id="block-timer">&mdash;</div>
       </div>
 
@@ -134,7 +169,8 @@
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 {% endif %}
 <script id="boot" type="application/json">{{ boot|tojson }}</script>
-<script src="{{ url_for('static', filename='app.js') }}?v=13"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=14"></script>
+<script src="{{ url_for('static', filename='chip.js') }}?v=2" defer></script>
 <script src="{{ url_for('static', filename='liquid.js') }}?v=3" defer></script>
 <script src="{{ url_for('static', filename='fx.js') }}?v=6" defer></script>
 </body>

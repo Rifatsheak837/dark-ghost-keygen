@@ -9,20 +9,24 @@ run free on [Render](https://render.com).
 1. A visitor opens `/`. The server sets a hidden device cookie and shows the
    start screen.
 2. **Continue** starts a Cloudflare Turnstile check, then `POST /api/start`
-   records the time and returns the ad shortlink.
-3. The visitor completes the ShrtFly step and lands on an unlisted gateway path
-   (`/g/<slug>`, never shown in the UI).
+   hands out the next sponsored ad link this season has not earned yet.
+3. The visitor completes the sponsored step and lands on an unlisted gateway
+   path (`/g/<slug>`, never shown in the UI).
 4. The gateway rejects typed-in navigation, checks the return was not too fast
-   (under 30 seconds means the ads were skipped), then creates the key, writes
-   it to Firebase and verifies the write. Only then is the visitor redirected to
-   `/` and shown the key.
-5. `/` shows the key for 5 minutes. The site's own store drops the key at that
-   point; the record then lives in Firebase alone for its full 12 hours.
+   (under 30 seconds means the ads were skipped) and that the return came from
+   the sponsor that was offered. A verified return credits **1 DG Coin** to the
+   visitor's season (once per sponsor) and redirects to `/`.
+5. `/` shows the coin success view. The coin balance is a **15 minute season**
+   (refreshed on every credit), and the visitor spends coins on `/manage`
+   (`POST /api/buy`) — the only place a key is minted. The key is issued for the
+   chosen plan and immediately lives in Firebase for its full duration; the
+   site keeps only a short local copy while the key is shown.
 
 Keys look like `DARK-G5N6GSBJCTHGQ`: `DARK-` plus 13 characters from a 32
 symbol alphabet (~65 bits of entropy, drawn from the OS CSPRNG). A key is valid
-for **12 hours**. At the end of that time the server retires it in Firebase
-(deleted, or set to `inactive` with `FIREBASE_EXPIRE_MODE=inactive`).
+for the duration of the plan it was bought on (6, 12, 18 or 24 hours). At the
+end of that time the server retires it in Firebase (deleted, or set to
+`inactive` with `FIREBASE_EXPIRE_MODE=inactive`).
 
 ## Firebase
 
@@ -49,17 +53,18 @@ work.
 
 ## Rules enforced on the server
 
-- Up to **3 keys per day** per public IP.
+- Up to **4 ad completions (coins) per day** per public IP (`DAILY_LIMIT`).
+  Each distinct sponsor pays one coin; repeating the same sponsor pays nothing
+  and does not use a slot.
 - Exceeding the limit **locks that IP for 1 hour**.
 - At most **5 Continue clicks per 60 seconds** per IP, then a 5 minute wait.
 - A return in **under 30 seconds** is treated as an ad-skip: no key, and the
   challenge is burned so reloading the link cannot pass it.
-- A gateway return is accepted when its **Referer is a known ad/shortener host**
-  (`napmap.net`, `shrinkme.io`, `shrinki.cc`, … or `GATE_REFERER_HOSTS`), or when
-  the browser reports a **cross-site navigation** without a Referer (some in-app
-  browsers strip it). Typed URLs, app-opened links, headerless opens, unknown
-  referers and same-site navigation are rejected — those are what link-resolver
-  and bypass bots produce. `GATE_RETURN_STRICT=1` forces the Referer-only rule.
+- A gateway return is accepted **only when its Referer host maps to a known
+  ad/shortener provider** (`napmap.net`, `shrinkme.io`, `shrinki.cc`, …).
+  Headerless returns, unknown referers, same-site navigation, typed URLs and
+  app-opened links are all rejected — those are what link-resolver and bypass
+  bots produce. There is no flag to relax this rule.
 - **Turnstile is mandatory and server-checked.** The token is verified with
   Cloudflare before `/api/start` will release the ad link, together with the
   `action` (`dg-verify`) and `hostname`. Tokens are single-use.
@@ -67,7 +72,9 @@ work.
   another connection does not skip the check; that IP must solve again.
 - If `CF_TURNSTILE_SECRET` is missing the site **refuses to start** instead of
   silently skipping the check.
-- The key is displayed for **5 minutes**, then the site returns to the start.
+- Finishing a sponsored step earns **1 DG Coin**; coins are spent in **Manage**
+  to mint a key, which shows in Manage for `MANAGED_KEY_TTL_SECONDS` (default
+  15 minutes).
 - **No bypass.** There is no test, owner or admin path that issues a key. Every
   key needs a fresh, single-use challenge. `/stats` is read-only (counts), it
   cannot mint keys.
@@ -140,15 +147,15 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `FIREBASE_RESELLER_NAME` | `resellerName` written with each key |
 | `FIREBASE_ACCESS` | `access` written with each key (default `1`) |
 | `FIREBASE_EXPIRE_MODE` | `delete` (default) or `inactive` after 12 hours |
-| `DATABASE_URL` | optional PostgreSQL for rate limits and the 5 minute key cache |
+| `DATABASE_URL` | optional PostgreSQL for rate limits and the short key display cache |
 | `PUBLIC_BASE_URL` | public origin, e.g. `https://your-service.onrender.com` |
 | `ADMIN_TOKEN` | token for `/stats` |
 | `BRAND_TELEGRAM` | footer link (default `https://t.me/darkff62`) |
 | `GATE_MIN_SECONDS` | minimum flow time (default `30`) |
-| `GATE_REFERER_HOSTS` | extra allowed return hosts, comma separated |
-| `GATE_RETURN_STRICT` | `1` = require the referer (no cross-site fallback) |
-| `REVEAL_SECONDS` | how long the key stays on screen (default `300`) |
-| `DAILY_LIMIT` / `BLOCK_SECONDS` / `KEY_TTL_SECONDS` | rate + key rules |
+| `DAILY_LIMIT` | ad completions (coins) credited per IP per window (default `4`) |
+| `BLOCK_SECONDS` | lockout after exceeding the daily cap |
+| `SEASON_TTL_SECONDS` | coin-balance (season) lifetime, refreshed on every credit (default `900`) |
+| `MANAGED_KEY_TTL_SECONDS` | how long a purchased key stays in "Your keys" (default `900`) |
 
 ## Deploy on Render
 
@@ -162,7 +169,7 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
    the local cache resets, but keys still live in Firebase.
 
 > The free Render web instance sleeps after ~15 minutes idle. Firebase is the
-> durable record; the in-memory store only covers rate limits and the 5 minute
+> durable record; the in-memory store only covers rate limits and the short key
 > display window.
 
 ## What inspecting the page can and cannot reveal

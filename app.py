@@ -9,14 +9,18 @@ Flow
 3. The visitor watches the ad step and lands on an unlisted gateway path that is
    never shown in the UI.
 4. The gateway rejects direct navigation (``Sec-Fetch-Site: none``), requires the
-   hidden token, and checks the return was not suspiciously fast. It then issues
-   a server side key and redirects to ``/`` so the address bar stays normal.
-5. ``/`` keeps showing the key for the reveal window, then returns to the start.
+   hidden token, checks the return was not suspiciously fast, and credits one
+   DG Coin to the visitor's season (once per sponsor). It redirects to ``/`` so
+   the address bar stays normal.
+5. ``/`` shows the coin success view. The visitor spends coins on ``/buy`` (the
+   coin shop; ``/manage`` redirects there) with ``POST /api/buy``, the only place
+   a key is minted.
 
 All key material, signing, rate limiting and expiry live here on the server.
 The browser never receives a secret and can never mint a key locally.
 """
 
+import hashlib
 import hmac
 import json
 import logging
@@ -62,13 +66,17 @@ app.config.update(
 BRAND_NAME = os.environ.get("BRAND_NAME", "DARK GHOST")
 BRAND_TELEGRAM = os.environ.get("BRAND_TELEGRAM", "https://t.me/darkff62")
 
-DAILY_LIMIT = _int_env("DAILY_LIMIT", 3)              # keys allowed per window
+DAILY_LIMIT = _int_env("DAILY_LIMIT", 4)              # coins allowed per window
 WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
-KEY_TTL_SECONDS = _int_env("KEY_TTL_SECONDS", 43200)   # a key lives 12h
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
-REVEAL_SECONDS = _int_env("REVEAL_SECONDS", 300)       # show key for 5 minutes
+# A season (the coin balance) and a purchased key's "Your keys" display window.
+SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
+MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
+# Purchasable key durations: plan -> (hours, coin cost). Fixed in code, so the
+# server always derives the cost itself and never trusts the client.
+KEY_TIERS = {"6h": (6, 1), "12h": (12, 2), "18h": (18, 3), "24h": (24, 4)}
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
@@ -245,6 +253,8 @@ def maybe_cleanup(now=None):
         store.challenges_expired_delete(now)
         store.rate_prune(now)
         store.click_prune(now)
+        store.season_prune(now)
+        store.managed_prune(now)
     except Exception:  # noqa: BLE001 - cleanup must never break a request
         log.exception("cleanup failed")
     with _reset_lock:
@@ -274,6 +284,8 @@ def run_maintenance(now=None):
         store.challenges_expired_delete(now)
         store.rate_prune(now)
         store.click_prune(now)
+        store.season_prune(now)
+        store.managed_prune(now)
     except Exception:  # noqa: BLE001 - upkeep must never break the process
         log.exception("store maintenance failed")
     with _reset_lock:
@@ -360,16 +372,23 @@ def ads_ready():
     return bool(ad_links() or SHRTFLY_API_KEY)
 
 
-def next_ad_link():
-    """Return the next shared ad link, rotating through every configured one.
+def next_ad_link(providers_done):
+    """Return the next shared ad link the season has not earned yet.
 
-    All links lead to the same hidden gateway, so each "Continue" sends the
-    visitor to the next platform and traffic is split across all of them.
+    Per-season selection: offer the first configured link whose provider is not
+    in ``providers_done``, so one visitor completes all four sponsors one by one
+    instead of landing on a repeat. When all four are done (or there is no
+    season yet) fall back to the old global-counter rotation, so every
+    "Continue" still moves.
     """
     global _ad_link_turn
     links = ad_links()
     if not links:
         return None, None
+    done = providers_done or ()
+    for url, name in links:
+        if name not in done:
+            return url, name
     with _ad_link_lock:
         url, name = links[_ad_link_turn % len(links)]
         _ad_link_turn += 1
@@ -417,40 +436,39 @@ def shrtfly_shorten(destination):
     return None, last
 
 
-# Hosts a real ad return is allowed to come from. This is the verification:
-# without one of these referers the gateway refuses to issue a key.
-DEFAULT_REFERER_HOSTS = (
-    "shrtfly.com", "shrtslug.biz", "stfly.me", "shrtfly.net", "napmap.net",
-    "shrinkme.io", "shrinki.cc", "shrinke.me", "shrinkme.click", "themezon.net",
-    "gplinks.co", "gplinks.in", "gplink.in", "gplinks.com",
-    "vplink.in", "vplink.co",
-)
-# Extra hosts can be added without a deploy: GATE_REFERER_HOSTS="a.com,b.com"
-GATE_REFERER_HOSTS = tuple(dict.fromkeys(
-    DEFAULT_REFERER_HOSTS
-    + tuple(
-        h.strip().lower()
-        for h in (os.environ.get("GATE_REFERER_HOSTS") or "").split(",")
-        if h.strip()
-    )
-))
-# Strict: require the known Referer and ignore the cross-site fallback.
-GATE_RETURN_STRICT = (os.environ.get("GATE_RETURN_STRICT") or "").strip() == "1"
+# Host -> provider name. This is both the allowlist and the attribution map: a
+# return is accepted only from a host listed here, and the mapped name is the
+# sponsor the completion is credited to (so the same season is paid once per
+# provider). This is the single source of truth for host -> provider.
+PROVIDER_HOSTS = {
+    "shrtfly.com": "shrtfly", "shrtslug.biz": "shrtfly", "stfly.me": "shrtfly",
+    "shrtfly.net": "shrtfly", "napmap.net": "shrtfly",
+    "shrinkme.io": "shrinkme", "shrinki.cc": "shrinkme", "shrinke.me": "shrinkme",
+    "shrinkme.click": "shrinkme", "themezon.net": "shrinkme",
+    "gplinks.co": "gplinks", "gplinks.in": "gplinks", "gplink.in": "gplinks",
+    "gplinks.com": "gplinks",
+    "vplink.in": "vplink", "vplink.co": "vplink",
+}
+
+
+def provider_for_host(host):
+    """Map a return referer host to its provider (exact or subdomain match)."""
+    host = (host or "").strip().lower()
+    if not host:
+        return None
+    for known, provider in PROVIDER_HOSTS.items():
+        if host == known or host.endswith("." + known):
+            return provider
+    return None
 
 
 def return_is_legit():
     """Check that the gateway was reached by returning from the ad step.
 
-    A return is trusted when:
-      * it carries a Referer from a known ad/shortener host, or
-      * the browser reports a cross-site navigation (``Sec-Fetch-Site:
-        cross-site``/``same-site``) even without a Referer, which is what some
-        in-app browsers send.
-    Typed URLs, link-resolver opens and app-opened links report
-    ``Sec-Fetch-Site: none`` (or send no metadata at all) and are rejected.
-
-    ``GATE_RETURN_STRICT=1`` requires the known Referer and ignores the
-    cross-site fallback.
+    A return is trusted only when it carries a Referer whose host maps to a
+    known ad/shortener provider (``PROVIDER_HOSTS``). Headerless returns (typed
+    URLs, link-resolver opens, app-opened links and bypass bots) send no
+    Referer or ``Sec-Fetch-Site: none`` and are always rejected.
     """
     site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
     ref = (request.headers.get("Referer") or "").strip()
@@ -462,11 +480,9 @@ def return_is_legit():
     if host:
         if host == mine:
             return False, "self"
-        if any(host == h or host.endswith("." + h) for h in GATE_REFERER_HOSTS):
+        if provider_for_host(host) is not None:
             return True, "referer"
         return False, "referer"
-    if not GATE_RETURN_STRICT and site in ("cross-site", "same-site"):
-        return True, "cross-site"
     return False, "no-referer"
 
 
@@ -539,6 +555,30 @@ def state_payload(now):
     }
 
 
+def season_tag(device):
+    """A short, masked season label — never the raw device id, never reversible.
+
+    The dashboard popover shows a stable per-device label without ever exposing
+    the hidden device id (the value is a truncated one-way hash).
+    """
+    return hashlib.sha256(device.encode("utf-8")).hexdigest()[:4].upper()
+
+
+def season_payload(device, now):
+    """The live coin balance for this device, or zeros when no season is live.
+
+    ``left`` is the seconds until the season (and its balance) expires, so the
+    balance chip on every page can count down without another round trip.
+    ``tag`` is a short masked label for the dashboard popover.
+    """
+    tag = season_tag(device)
+    season = store.season_get(device, now)
+    if not season:
+        return {"balance": 0, "left": 0, "tag": tag}
+    balance, _providers, expires_at = season
+    return {"balance": balance, "left": max(0, expires_at - now), "tag": tag}
+
+
 def build_boot(mode, now, **extra):
     boot = {
         "mode": mode,
@@ -546,22 +586,25 @@ def build_boot(mode, now, **extra):
         "state": state_payload(now),
         "turnstile_site_key": TURNSTILE_SITE_KEY,
         "human": client_human(client_ip(request), now),
+        "season": season_payload(get_device(), now),
     }
     boot.update(extra)
     return boot
 
 
-def issue_key(ip, device, now):
+def issue_key(ip, device, now, ttl_seconds):
     """Create a key in the app backend, then keep a local copy for fast checks.
 
-    When Firebase is configured the write must succeed and verify before the
-    key is ever shown, so a visitor never receives a key that does not work.
+    The key lives for ``ttl_seconds`` (the plan's duration). When Firebase is
+    configured the write must succeed and verify before the key is ever shown,
+    so a visitor never receives a key that does not work. Our own store then
+    only keeps the key while it is being shown (``MANAGED_KEY_TTL_SECONDS``);
+    without Firebase the local record is the source of truth and is kept for the
+    full plan duration so the key verifies as long as the UI claims.
     """
     key = new_key()
-    expires_at = now + KEY_TTL_SECONDS
-    # Our own store only keeps the key while it is being shown (5 minutes).
-    # After that the record lives in Firebase alone for its full life (12 hours).
-    local_until = now + REVEAL_SECONDS
+    expires_at = now + ttl_seconds
+    local_until = (now + MANAGED_KEY_TTL_SECONDS) if firebase.configured else expires_at
     if firebase.configured:
         if not firebase.enabled:
             log.error("firebase configured but unusable; refusing to issue")
@@ -587,21 +630,15 @@ def index():
     maybe_cleanup(now)
 
     error = session.pop("error", None)
-    reveal = session.get("reveal")
-
-    if reveal and now < reveal.get("reveal_until", 0):
-        boot = build_boot(
-            "result",
-            now,
-            key=reveal["key"],
-            key_left=max(0, reveal["expires_at"] - now),
-            reveal_left=max(0, reveal["reveal_until"] - now),
-        )
+    # The gateway credits a coin and lands here. Show the success view once:
+    # ``credited`` tells the card whether this sponsor paid a new coin (a
+    # repeat of the same sponsor pays nothing).
+    credit = session.pop("last_credit", None)
+    if credit is not None:
+        boot = build_boot("success", now, credited=bool(credit.get("coin")))
     elif error:
         boot = build_boot("error", now, reason=error)
     else:
-        if reveal:
-            session.pop("reveal", None)
         boot = build_boot("idle", now)
 
     return render_template("index.html", boot=boot)
@@ -625,12 +662,40 @@ def policy():
 
 @app.route("/buy")
 def buy():
-    return render_template("buy.html", boot=build_boot("buy", now_ts()), buy_telegram=BUY_TELEGRAM)
+    """The coin shop: spend this device's balance on a key.
+
+    The four packages come from ``KEY_TIERS`` so the page can never show a
+    price the server would not honour. ``managed`` is the device's "Your keys"
+    list (only the ones still in their display window). ``now`` lets the
+    template render each key's countdown without a second round trip.
+    """
+    now = now_ts()
+    maybe_cleanup(now)
+    device = get_device()
+    return render_template(
+        "manage.html",
+        boot=build_boot("manage", now),
+        tiers=KEY_TIERS,
+        managed=store.managed_list(device, now),
+        now=now,
+    )
+
+
+@app.route("/manage")
+def manage():
+    """Old shop URL. Redirects to the coin shop at ``/buy`` so old links work."""
+    return redirect("/buy", code=302)
+
+
+@app.route("/contact")
+def contact():
+    """A minimal contact page: message us to buy a key or for anything else."""
+    return render_template("buy.html", boot=build_boot("contact", now_ts()), buy_telegram=BUY_TELEGRAM)
 
 
 @app.route("/reset")
 def reset_page():
-    return render_template("reset.html", boot=build_boot("reset", now_ts()), buy_telegram=BUY_TELEGRAM)
+    return render_template("reset.html", boot=build_boot("reset", now_ts()))
 
 
 @app.route("/api/reset", methods=["POST"])
@@ -665,13 +730,59 @@ def api_state():
     now = now_ts()
     maybe_cleanup(now)
     device = get_device()
-    reveal = session.get("reveal")
-    payload = {"ok": True, "state": state_payload(now)}
-    if reveal and now < reveal.get("reveal_until", 0):
-        payload["key"] = reveal["key"]
-        payload["key_left"] = max(0, reveal["expires_at"] - now)
-        payload["reveal_left"] = max(0, reveal["reveal_until"] - now)
+    payload = {
+        "ok": True,
+        "state": state_payload(now),
+        "season": season_payload(device, now),
+    }
     return jsonify(payload)
+
+
+@app.route("/api/buy", methods=["POST"])
+def api_buy():
+    """Spend this device's coins on a key of the chosen plan.
+
+    The server derives the cost from ``KEY_TIERS`` and never trusts an amount
+    from the browser. The spend is atomic, so two concurrent buys can never
+    mint two keys from one balance; if issuance fails the coins are refunded.
+    """
+    now = now_ts()
+    maybe_cleanup(now)
+    device = get_device()
+    ip = client_ip(request)
+
+    data = request.get_json(silent=True) or {}
+    plan = (data.get("plan") or "").strip()
+    tier = KEY_TIERS.get(plan)
+    if not tier:
+        return jsonify({"ok": False, "error": "plan"}), 400
+    if not client_human(ip, now):
+        return jsonify({"ok": False, "error": "season"}), 403
+
+    hours, cost = tier
+    if not store.season_spend(device, cost, now):
+        return jsonify({"ok": False, "error": "balance"}), 409
+
+    key, expires_at = issue_key(ip, device, now, hours * 3600)
+    if key is None:
+        # The spend already happened; give the coins back and report failure.
+        store.season_refund(device, cost, now)
+        return jsonify({"ok": False, "error": "backend"}), 503
+
+    display_until = now + MANAGED_KEY_TTL_SECONDS
+    try:
+        # Key by device so the "Your keys" display window is independent of the
+        # season's own expiry.
+        store.managed_add(device, key, expires_at, display_until)
+    except Exception:  # noqa: BLE001 - the key exists; still hand it over
+        log.exception("could not record managed key")
+    return jsonify({
+        "ok": True,
+        "key": key,
+        "expires_at": expires_at,
+        "display_left": max(0, display_until - now),
+        "balance": season_payload(device, now)["balance"],
+    })
 
 
 @app.route("/api/human", methods=["POST"])
@@ -746,21 +857,26 @@ def api_start():
         log.error("start refused: firebase is configured but not usable")
         return jsonify({"ok": False, "error": "not_configured"}), 503
 
-    cid = secrets.token_urlsafe(32)
-    store.challenge_add(cid, ip, device, now, now + CHALLENGE_TTL_SECONDS)
-    session["pending"] = cid
-    session.permanent = True
+    # Offer a sponsor this season has not earned yet, so one visitor completes
+    # all four links one by one instead of landing on a repeat.
+    season = store.season_get(device, now)
+    providers_done = set(season[1]) if season else set()
 
-    short_url, mode = next_ad_link()
+    short_url, provider = next_ad_link(providers_done)
     if not short_url:
         # Only an API key is configured: create a fresh per-visitor link.
         dest = external_base() + "/g/" + GATE_SLUG
         short_url, err = shrtfly_shorten(dest)
         if not short_url:
             return jsonify({"ok": False, "error": "shortener"}), 502
-        mode = "shrtfly"
+        provider = "shrtfly"
 
-    log.info("start ip=%s mode=%s", ip, mode)
+    cid = secrets.token_urlsafe(32)
+    store.challenge_add(cid, ip, device, provider, now, now + CHALLENGE_TTL_SECONDS)
+    session["pending"] = cid
+    session.permanent = True
+
+    log.info("start ip=%s mode=%s", ip, provider)
     # The client only needs the link. Nothing about the hidden challenge or the
     # timing is sent to the browser.
     return jsonify({"ok": True, "url": short_url})
@@ -781,11 +897,12 @@ def gateway(slug):
     site = (request.headers.get("Sec-Fetch-Site") or "-").lower()
     mode = (request.headers.get("Sec-Fetch-Mode") or "-").lower()
     dest = (request.headers.get("Sec-Fetch-Dest") or "-").lower()
+    ua = (request.headers.get("User-Agent") or "-")[:60]
     if not legit:
-        log.info("gateway blocked (%s) ip=%s site=%s mode=%s dest=%s ref=%s", why, ip, site, mode, dest, ref_host)
+        log.info("gateway blocked (%s) ip=%s site=%s mode=%s dest=%s ref=%s ua=%s", why, ip, site, mode, dest, ref_host, ua)
         session["error"] = "return"
         return redirect("/")
-    log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s ref=%s", why, ip, site, mode, dest, ref_host)
+    log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s ref=%s ua=%s", why, ip, site, mode, dest, ref_host, ua)
 
     cid = session.get("pending")
     row = store.challenge_get(cid) if cid else None
@@ -793,7 +910,7 @@ def gateway(slug):
         session["error"] = "expired"
         return redirect("/")
 
-    c_ip, c_device, created_at, expires_at, used_at = row
+    c_ip, c_device, c_provider, created_at, expires_at, used_at = row
 
     if used_at:
         store.challenge_delete(cid)
@@ -818,6 +935,14 @@ def gateway(slug):
         session["error"] = "unconfirmed"
         return redirect("/")
 
+    # A real return must map to a known provider and match the sponsor this
+    # challenge was started for. A headerless, unknown or mismatched return is
+    # never credited.
+    provider = provider_for_host(ref_host)
+    if provider is None or provider != c_provider:
+        session["error"] = "invalid"
+        return redirect("/")
+
     window_start, count, blocked_until = rate_snapshot(ip, now)
     if count >= DAILY_LIMIT:
         blocked_until = now + BLOCK_SECONDS
@@ -827,23 +952,22 @@ def gateway(slug):
         session["error"] = "limit"
         return redirect("/")
 
-    store.challenge_delete(cid)
-    session.pop("pending", None)
-    key, expires_at = issue_key(ip, device, now)
-    if not key:
-        # No key was stored anywhere, so the visitor is not charged a key.
+    try:
+        balance, providers, expires_at, credited = store.season_credit(
+            device, provider, now, SEASON_TTL_SECONDS
+        )
+        store.challenge_delete(cid)
+        session.pop("pending", None)
+    except Exception:  # noqa: BLE001 - never 500 on the money path
+        log.exception("gateway credit failed ip=%s provider=%s", ip, provider)
         session["error"] = "backend"
-        log.warning("key not issued (backend unavailable) ip=%s", ip)
         return redirect("/")
-    store.rate_set(ip, window_start, count + 1, 0)
-    session["reveal"] = {
-        "key": key,
-        "expires_at": expires_at,
-        # Start the 5 minute window after the backend write, so a slow write
-        # never eats into the time the key is on screen.
-        "reveal_until": now_ts() + REVEAL_SECONDS,
-    }
-    log.info("issued key ip=%s", ip)
+    if credited:
+        # Only a coin that actually landed burns a daily slot. Repeating the
+        # same sponsor earns nothing and must not count against the cap.
+        store.rate_set(ip, window_start, count + 1, 0)
+    session["last_credit"] = {"coin": 1 if credited else 0}
+    log.info("credit ip=%s provider=%s credited=%s balance=%s", ip, provider, credited, balance)
     return redirect("/")
 
 
@@ -912,7 +1036,7 @@ def stats():
     now = now_ts()
     out = store.stats(now)
     out["daily_limit"] = DAILY_LIMIT
-    out["key_ttl"] = KEY_TTL_SECONDS
+    out["key_tiers"] = {plan: hours for plan, (hours, _cost) in KEY_TIERS.items()}
     return jsonify(out)
 
 

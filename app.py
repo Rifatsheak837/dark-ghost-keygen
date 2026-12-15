@@ -332,6 +332,29 @@ def _kick_maintenance():
     ensure_maintenance_started()
 
 
+# Every page is served behind the Cloudflare Turnstile check until the visitor
+# is verified for this IP. The ad gateway, the JSON API and static files are the
+# only exceptions, so a deep link like /reset or /manage cannot be opened without
+# first clearing the check.
+GATE_EXEMPT = ("/health", "/robots.txt", "/favicon.ico")
+
+
+@app.before_request
+def turnstile_gate():
+    if request.method != "GET":
+        return None
+    path = request.path
+    if (path in GATE_EXEMPT or path.startswith("/static/")
+            or path.startswith("/g/") or path.startswith("/api/")):
+        return None
+    if not TURNSTILE_SITE_KEY:
+        return None
+    now = now_ts()
+    if client_human(client_ip(request), now):
+        return None
+    return render_template("check.html", boot=build_boot("check", now)), 200
+
+
 def get_device():
     """Return this browser's hidden device id, creating it if needed."""
     device = session.get("d")

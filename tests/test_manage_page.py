@@ -1,12 +1,13 @@
 # tests/test_manage_page.py
 import unittest
-from tests.helpers import dg, MemoryStore
+from tests.helpers import dg, MemoryStore, make_human
 
 
 class ManagePage(unittest.TestCase):
     def setUp(self):
         dg.store = MemoryStore()
         self.c = dg.app.test_client()
+        make_human(self.c)
 
     def test_buy_renders_packages(self):
         r = self.c.get("/buy")

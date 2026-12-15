@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#05060a">
+<title>Verifying — Darkghost Getkey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid24">
+</head>
+<body class="docpage">
+<div class="scene" aria-hidden="true">
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+  <div class="aurora a3"></div>
+  <div class="grain"></div>
+</div>
+
+<div id="check" class="check">
+  <div class="check-scrim"></div>
+  <div class="check-wrap glass" data-lens>
+    <div class="glass-sheen" aria-hidden="true"></div>
+    <div class="check-brand">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="">
+      <span>DARKGHOST GETKEY</span>
+    </div>
+    <h2>Performing security verification</h2>
+    <p>This website uses a security service to protect against malicious bots. This page is displayed while the website verifies you are not a bot.</p>
+    <div id="cf-box" class="turnstile"></div>
+    <p class="check-note">Complete the check to continue.</p>
+    <button id="check-retry" class="check-retry" type="button" hidden>Try again</button>
+  </div>
+</div>
+
+{% if boot.turnstile_site_key %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+{% endif %}
+<script id="boot" type="application/json">{{ boot|tojson }}</script>
+<script src="{{ url_for('static', filename='checkpage.js') }}?v=1" defer></script>
+</body>
+</html>

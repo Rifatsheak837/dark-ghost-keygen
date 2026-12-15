@@ -1,5 +1,5 @@
 # tests/helpers.py
-import os
+import os, time
 for k, v in {
     "SECRET_KEY": "test-secret", "GATE_SLUG": "testgate", "COOKIE_SECURE": "0",
     "CF_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
@@ -12,3 +12,10 @@ for k, v in {
     os.environ.setdefault(k, v)
 import app as dg  # noqa: E402
 from store import MemoryStore  # noqa: E402,F401
+
+
+def make_human(client, ip="127.0.0.1"):
+    """Mark a test client's session as Turnstile-verified (as /api/human does)."""
+    with client.session_transaction() as s:
+        s["human_until"] = int(time.time()) + 3600
+        s["human_ip"] = ip

@@ -1,11 +1,12 @@
 # tests/test_index_state.py
 import unittest, unittest.mock
-from tests.helpers import dg, MemoryStore
+from tests.helpers import dg, MemoryStore, make_human
 
 class IndexState(unittest.TestCase):
     def setUp(self):
         dg.store = MemoryStore()
         self.c = dg.app.test_client()
+        make_human(self.c)
 
     def _boot(self, html):
         import json, re

@@ -71,7 +71,6 @@ WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
 BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
-HEADERLESS_MAX_SECONDS = _int_env("HEADERLESS_MAX_SECONDS", 300)  # browser-only fallback window
 # Secret /skip links (used when a provider is down). Set SKIP_ENABLED=0 to
 # reject them and ignore any stored skip.
 SKIP_ENABLED = (os.environ.get("SKIP_ENABLED") or "1").strip().lower() not in ("0", "false", "no")
@@ -1045,20 +1044,14 @@ def gateway(slug):
     # arrives inside a short window — a link-resolver bot that hands the link
     # back takes far longer.
     if why == "cross-site":
-        # Only ShrtFly is known to strip the Referer on a genuine return. The
-        # other providers send a mapped Referer, so a headerless hit for them
-        # is a bypass (the link-resolver bot).
-        if c_provider != "shrtfly":
+        # ShrtFly and VPLink genuinely return headerless for some browsers.
+        # ShrinkMe and GPLinks always send a mapped Referer, so a headerless hit
+        # for them is a bypass (the link-resolver bot).
+        if c_provider not in ("shrtfly", "vplink"):
             store.challenge_delete(cid)
             session.pop("pending", None)
             log.info("gateway blocked (headerless-provider) ip=%s provider=%s age=%ss", ip, c_provider, now - created_at)
             session["error"] = "invalid"
-            return redirect("/")
-        if now - created_at > HEADERLESS_MAX_SECONDS:
-            store.challenge_delete(cid)
-            session.pop("pending", None)
-            log.info("gateway blocked (stale-headerless) ip=%s age=%ss", ip, now - created_at)
-            session["error"] = "return"
             return redirect("/")
         provider = c_provider
     elif why == "referer-other":

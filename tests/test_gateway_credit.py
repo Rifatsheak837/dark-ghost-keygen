@@ -34,6 +34,12 @@ class GatewayCredit(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
+    def test_no_referer_vplink_credits(self):
+        self._challenge("vplink")
+        r = self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+
     def test_headerless_on_referer_provider_is_rejected(self):
         # ShrinkMe/GPLinks/VPLink genuinely send a Referer; headerless is a bypass.
         self._challenge("shrinkme")
@@ -46,10 +52,10 @@ class GatewayCredit(unittest.TestCase):
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 
-    def test_no_referer_after_window_is_rejected(self):
+    def test_no_referer_shrtfly_late_still_credits(self):
         self._challenge("shrtfly", age=400)
         self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
-        self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
     def test_unmapped_browser_referer_credits(self):
         # e.g. the Android Google app opening the shortener.

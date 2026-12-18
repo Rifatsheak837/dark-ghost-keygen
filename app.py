@@ -75,6 +75,9 @@ HEADERLESS_MAX_SECONDS = _int_env("HEADERLESS_MAX_SECONDS", 300)  # browser-only
 # Secret /skip links (used when a provider is down). Set SKIP_ENABLED=0 to
 # reject them and ignore any stored skip.
 SKIP_ENABLED = (os.environ.get("SKIP_ENABLED") or "1").strip().lower() not in ("0", "false", "no")
+# A skip request is valid for this many seconds, then the visitor falls back to
+# the normal first provider (ShrinkMe).
+SKIP_TTL_SECONDS = _int_env("SKIP_TTL_SECONDS", 60)
 # A season (the coin balance) and a purchased key's "Your keys" display window.
 SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
@@ -760,7 +763,12 @@ def skip(n):
     max_skip = max(0, len(links) - 1)
     if n < 0 or n > max_skip:
         return render_template("skip.html", ok=False, n=n), 400
-    session["skip"] = n
+    if n == 0:
+        session.pop("skip", None)
+        session.pop("skip_until", None)
+    else:
+        session["skip"] = n
+        session["skip_until"] = now_ts() + SKIP_TTL_SECONDS
     session.permanent = True
     return render_template("skip.html", ok=True, n=n)
 
@@ -936,10 +944,16 @@ def api_start():
 
     skip = 0
     if SKIP_ENABLED:
-        try:
-            skip = int(session.get("skip", 0) or 0)
-        except (TypeError, ValueError):
-            skip = 0
+        until = session.get("skip_until", 0) or 0
+        if until > now:
+            try:
+                skip = int(session.get("skip", 0) or 0)
+            except (TypeError, ValueError):
+                skip = 0
+        elif until:
+            # The skip window has passed: fall back to the normal order.
+            session.pop("skip", None)
+            session.pop("skip_until", None)
     short_url, provider = next_ad_link(providers_done, skip)
     if not short_url:
         # Only an API key is configured: create a fresh per-visitor link.

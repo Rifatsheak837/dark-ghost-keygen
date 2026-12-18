@@ -1,5 +1,6 @@
 # tests/test_skip.py
 import unittest
+import time
 from tests.helpers import dg, MemoryStore
 
 
@@ -14,6 +15,8 @@ class SkipLinks(unittest.TestCase):
         self.assertIn("Request has been accepted", r.get_data(as_text=True))
         with self.c.session_transaction() as s:
             self.assertEqual(s.get("skip"), 1)
+            self.assertGreater(s.get("skip_until", 0), int(time.time()))
+        self.assertEqual(dg.SKIP_TTL_SECONDS, 60)
 
     def test_skip2_sets_two(self):
         r = self.c.get("/skip2/")
@@ -25,7 +28,8 @@ class SkipLinks(unittest.TestCase):
         self.c.get("/skip2/")
         self.c.get("/skip0/")
         with self.c.session_transaction() as s:
-            self.assertEqual(s.get("skip"), 0)
+            self.assertIn(s.get("skip"), (None, 0))
+            self.assertIsNone(s.get("skip_until"))
 
     def test_skip_rejected_when_disabled(self):
         old = dg.SKIP_ENABLED
@@ -53,11 +57,25 @@ class SkipLinks(unittest.TestCase):
             s["human_ip"] = "1.2.3.4"
             s["d"] = "dev"
             s["skip"] = 1
+            s["skip_until"] = int(time.time()) + 60
         r = self.c.post("/api/start", headers={"CF-Connecting-IP": "1.2.3.4"})
         self.assertTrue(r.get_json()["ok"])
         with self.c.session_transaction() as s:
             cid = s["pending"]
         self.assertEqual(dg.store.challenge_get(cid)[2], "shrtfly")
+
+    def test_skip_expires_after_a_minute(self):
+        with self.c.session_transaction() as s:
+            s["human_until"] = 10 ** 12
+            s["human_ip"] = "1.2.3.4"
+            s["d"] = "dev"
+            s["skip"] = 1
+            s["skip_until"] = int(time.time()) - 5
+        r = self.c.post("/api/start", headers={"CF-Connecting-IP": "1.2.3.4"})
+        self.assertTrue(r.get_json()["ok"])
+        with self.c.session_transaction() as s:
+            cid = s["pending"]
+        self.assertEqual(dg.store.challenge_get(cid)[2], "shrinkme")
 
 
 if __name__ == "__main__":

@@ -78,6 +78,9 @@ SKIP_ENABLED = (os.environ.get("SKIP_ENABLED") or "1").strip().lower() not in ("
 # A skip request is valid for this many seconds, then the visitor falls back to
 # the normal first provider (ShrinkMe).
 SKIP_TTL_SECONDS = _int_env("SKIP_TTL_SECONDS", 60)
+# Hourly swap of ShrinkMe and VPLink: the first sponsor slot alternates every
+# hour on server time. Set SWAP_SHRINKME_VPLINK=0 to turn it off.
+SWAP_SHRINKME_VPLINK = (os.environ.get("SWAP_SHRINKME_VPLINK") or "1").strip().lower() not in ("0", "false", "no")
 # A season (the coin balance) and a purchased key's "Your keys" display window.
 SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
@@ -384,18 +387,23 @@ _ad_link_lock = threading.Lock()
 _ad_link_turn = 0
 
 
-def ad_links():
-    """Every configured shared ad link, in rotation order."""
-    return [
-        (url, name)
-        for url, name in (
-            (SHRINKME_LINK, "shrinkme"),
-            (SHRTFLY_STATIC_URL, "shrtfly"),
-            (VPLINK_LINK, "vplink"),
-            (GPLINKS_LINK, "gplinks"),
-        )
-        if url
+def ad_links(now=None):
+    """Every configured shared ad link, in rotation order.
+
+    While ``SWAP_SHRINKME_VPLINK`` is on, ShrinkMe and VPLink swap places every
+    hour on server time, so the first sponsor slot alternates hour by hour.
+    """
+    if now is None:
+        now = int(time.time())
+    order = [
+        (SHRINKME_LINK, "shrinkme"),
+        (SHRTFLY_STATIC_URL, "shrtfly"),
+        (VPLINK_LINK, "vplink"),
+        (GPLINKS_LINK, "gplinks"),
     ]
+    if SWAP_SHRINKME_VPLINK and (int(now) // 3600) % 2 == 1:
+        order[0], order[2] = order[2], order[0]
+    return [(url, name) for url, name in order if url]
 
 
 def ads_ready():
@@ -403,7 +411,7 @@ def ads_ready():
     return bool(ad_links() or SHRTFLY_API_KEY)
 
 
-def next_ad_link(providers_done, skip=0):
+def next_ad_link(providers_done, skip=0, now=None):
     """Return the next shared ad link the season has not earned yet.
 
     Per-season selection: offer the first configured link whose provider is not
@@ -414,7 +422,7 @@ def next_ad_link(providers_done, skip=0):
     rotation, so every "Continue" still moves.
     """
     global _ad_link_turn
-    links = ad_links()
+    links = ad_links(now)
     if not links:
         return None, None
     try:
@@ -954,7 +962,7 @@ def api_start():
             # The skip window has passed: fall back to the normal order.
             session.pop("skip", None)
             session.pop("skip_until", None)
-    short_url, provider = next_ad_link(providers_done, skip)
+    short_url, provider = next_ad_link(providers_done, skip, now)
     if not short_url:
         # Only an API key is configured: create a fresh per-visitor link.
         dest = external_base() + "/g/" + GATE_SLUG

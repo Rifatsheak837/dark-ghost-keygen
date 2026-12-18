@@ -156,6 +156,10 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `BLOCK_SECONDS` | lockout after exceeding the daily cap |
 | `SEASON_TTL_SECONDS` | coin-balance (season) lifetime, refreshed on every credit (default `900`) |
 | `MANAGED_KEY_TTL_SECONDS` | how long a purchased key stays in "Your keys" (default `900`) |
+| `SWAP_SHRINKME_VPLINK` | swap the ShrinkMe/VPLink first slot every hour on server time (default `1`; set `0` to stop) |
+| `SKIP_ENABLED` | accept the unlisted `/skipN/` links (default `1`; set `0` to reject) |
+| `SKIP_TTL_SECONDS` | how long a skip link stays valid (default `60`) |
+| `HEADERLESS_MAX_SECONDS` | max age of a headerless browser return (default `300`) |
 
 ## Deploy on Render
 

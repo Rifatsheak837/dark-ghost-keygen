@@ -8,6 +8,7 @@ for k, v in {
     "SHRINKME_LINK": "https://shrinki.cc/darkghost",
     "GPLINKS_LINK": "https://gplinks.co/Darkghost",
     "VPLINK_LINK": "https://vplink.in/oQAVic",
+    "SWAP_SHRINKME_VPLINK": "0",
 }.items():
     os.environ.setdefault(k, v)
 import app as dg  # noqa: E402

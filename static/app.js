@@ -30,7 +30,7 @@
     unconfirmed: "The sponsored step could not be confirmed. Please complete the full step and allow the page to return automatically.",
     used: "This link has already been used. Please start a new session.",
     expired: "This link has expired. Please start a new session.",
-    invalid: "This session was started in a different browser. Please restart in the same browser.",
+    invalid: "This return could not be verified. Please start again.",
     "return": "Please complete the sponsored step and allow it to return you here automatically.",
     limit: "You have reached the daily limit. Access from this connection is temporarily restricted.",
     not_configured: "This service is temporarily unavailable. Please try again later.",

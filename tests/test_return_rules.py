@@ -27,6 +27,11 @@ class ReturnRules(unittest.TestCase):
     def test_headerless_no_metadata_is_rejected(self):
         self.assertFalse(self._ctx({})[0])
 
+    def test_unmapped_browser_referer_is_allowed(self):
+        headers = dict(BROWSER)
+        headers["Referer"] = "android-app://com.google.android.googlequicksearchbox/"
+        self.assertTrue(self._ctx(headers)[0])
+
     def test_site_none_is_rejected(self):
         headers = dict(BROWSER)
         headers["Sec-Fetch-Site"] = "none"

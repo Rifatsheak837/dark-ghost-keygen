@@ -51,6 +51,23 @@ class GatewayCredit(unittest.TestCase):
         self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 
+    def test_unmapped_browser_referer_credits(self):
+        # e.g. the Android Google app opening the shortener.
+        self._challenge("shrinkme")
+        headers = {**BROWSER, "CF-Connecting-IP": "1.2.3.4",
+                   "Referer": "android-app://com.google.android.googlequicksearchbox/"}
+        r = self.c.get("/g/testgate", headers=headers)
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+
+    def test_device_mismatch_no_longer_blocks(self):
+        self._challenge("shrinkme")
+        with self.c.session_transaction() as s:
+            s["d"] = "other-device"
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
+                                           "CF-Connecting-IP": "1.2.3.4"})
+        self.assertEqual(dg.store.season_get("other-device", dg.now_ts())[0], 1)
+
     def test_repeat_provider_credits_zero(self):
         self._challenge("gplinks")
         self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",

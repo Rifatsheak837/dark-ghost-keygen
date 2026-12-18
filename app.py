@@ -545,6 +545,11 @@ def return_is_legit():
             return False, "self"
         if provider_for_host(host) is not None:
             return True, "referer"
+        # A real browser/app referer that is not one of our providers (e.g. the
+        # Android Google app that opened the shortener). The challenge already
+        # binds the sponsor; accept the return so legit users are not blocked.
+        if browser_navigation():
+            return True, "referer-other"
         return False, "referer"
     if site in ("cross-site", "same-site") and browser_navigation():
         return True, "cross-site"
@@ -1025,10 +1030,6 @@ def gateway(slug):
         session.pop("pending", None)
         session["error"] = "expired"
         return redirect("/")
-    if c_device and device and c_device != device:
-        # Opened on a different browser than the one that started the flow.
-        session["error"] = "invalid"
-        return redirect("/")
     if now - created_at < MIN_CONFIRM_SECONDS:
         # Back too fast: the ad step was skipped. Burn the token so waiting and
         # reloading cannot pass it later.
@@ -1060,9 +1061,14 @@ def gateway(slug):
             session["error"] = "return"
             return redirect("/")
         provider = c_provider
+    elif why == "referer-other":
+        # Real browser/app referer that is not one of our four providers (for
+        # example the Android Google app). Accept it for the offered sponsor.
+        provider = c_provider
     else:
         provider = provider_for_host(ref_host)
         if provider is None or provider != c_provider:
+            log.info("gateway blocked (provider-mismatch) ip=%s ref=%s offered=%s", ip, ref_host, c_provider)
             session["error"] = "invalid"
             return redirect("/")
 

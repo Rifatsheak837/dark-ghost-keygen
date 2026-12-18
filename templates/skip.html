@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#05060a">
+<title>Darkghost Getkey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=liquid24">
+</head>
+<body class="docpage">
+<div class="scene" aria-hidden="true">
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+  <div class="aurora a3"></div>
+  <div class="grain"></div>
+</div>
+
+<main class="wrap">
+  <section class="card glass" style="text-align:center;padding:28px 20px 24px" data-lens>
+    <div class="glass-sheen" aria-hidden="true"></div>
+    <div style="font-size:16px;font-weight:700;letter-spacing:-.1px;color:{{ '#4ade80' if ok else '#ff6b7a' }}">
+      {{ 'Request has been accepted' if ok else 'Request has been rejected' }}
+    </div>
+    <p class="body" style="margin:12px 0 20px">Your session has been updated.</p>
+    <a class="btn" href="/">Continue</a>
+  </section>
+</main>
+</body>
+</html>

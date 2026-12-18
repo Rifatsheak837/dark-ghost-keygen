@@ -34,7 +34,7 @@ class AdSelection(unittest.TestCase):
 
     def test_next_link_skips_done_providers(self):
         url, name = dg.next_ad_link({"shrtfly", "shrinkme"})
-        self.assertEqual(name, "gplinks")
+        self.assertEqual(name, "vplink")
 
     def test_next_link_falls_back_when_all_done(self):
         url, name = dg.next_ad_link({"shrtfly", "shrinkme", "gplinks", "vplink"})

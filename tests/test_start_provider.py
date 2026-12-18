@@ -21,4 +21,4 @@ class StartProvider(unittest.TestCase):
         with self.c.session_transaction() as s:
             cid = s["pending"]
         offered = dg.store.challenge_get(cid)
-        self.assertEqual(offered[2], "gplinks")
+        self.assertEqual(offered[2], "vplink")

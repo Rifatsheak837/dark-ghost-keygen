@@ -72,6 +72,9 @@ BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
 HEADERLESS_MAX_SECONDS = _int_env("HEADERLESS_MAX_SECONDS", 300)  # browser-only fallback window
+# Secret /skip links (used when a provider is down). Set SKIP_ENABLED=0 to
+# reject them and ignore any stored skip.
+SKIP_ENABLED = (os.environ.get("SKIP_ENABLED") or "1").strip().lower() not in ("0", "false", "no")
 # A season (the coin balance) and a purchased key's "Your keys" display window.
 SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
@@ -345,7 +348,8 @@ def turnstile_gate():
         return None
     path = request.path
     if (path in GATE_EXEMPT or path.startswith("/static/")
-            or path.startswith("/g/") or path.startswith("/api/")):
+            or path.startswith("/g/") or path.startswith("/api/")
+            or path.startswith("/skip")):
         return None
     if not TURNSTILE_SITE_KEY:
         return None
@@ -384,8 +388,8 @@ def ad_links():
         for url, name in (
             (SHRINKME_LINK, "shrinkme"),
             (SHRTFLY_STATIC_URL, "shrtfly"),
-            (GPLINKS_LINK, "gplinks"),
             (VPLINK_LINK, "vplink"),
+            (GPLINKS_LINK, "gplinks"),
         )
         if url
     ]
@@ -396,19 +400,27 @@ def ads_ready():
     return bool(ad_links() or SHRTFLY_API_KEY)
 
 
-def next_ad_link(providers_done):
+def next_ad_link(providers_done, skip=0):
     """Return the next shared ad link the season has not earned yet.
 
     Per-season selection: offer the first configured link whose provider is not
     in ``providers_done``, so one visitor completes all four sponsors one by one
-    instead of landing on a repeat. When all four are done (or there is no
-    season yet) fall back to the old global-counter rotation, so every
-    "Continue" still moves.
+    instead of landing on a repeat. ``skip`` drops the first N providers for this
+    session (the secret /skip links used when a provider is down). When all are
+    done (or there is no season yet) fall back to the old global-counter
+    rotation, so every "Continue" still moves.
     """
     global _ad_link_turn
     links = ad_links()
     if not links:
         return None, None
+    try:
+        skip = int(skip or 0)
+    except (TypeError, ValueError):
+        skip = 0
+    # Never skip past the last provider.
+    skip = max(0, min(skip, len(links) - 1))
+    links = links[skip:]
     done = providers_done or ()
     for url, name in links:
         if name not in done:
@@ -735,6 +747,24 @@ def contact():
     return render_template("buy.html", boot=build_boot("contact", now_ts()), buy_telegram=BUY_TELEGRAM)
 
 
+@app.route("/skip<int:n>/")
+def skip(n):
+    """Secret maintenance link: skip the first N providers for this session.
+
+    Not linked anywhere. The server decides: the request is accepted only while
+    SKIP_ENABLED is on and N is in range; otherwise it is rejected.
+    """
+    if not SKIP_ENABLED:
+        return render_template("skip.html", ok=False, n=n), 403
+    links = ad_links()
+    max_skip = max(0, len(links) - 1)
+    if n < 0 or n > max_skip:
+        return render_template("skip.html", ok=False, n=n), 400
+    session["skip"] = n
+    session.permanent = True
+    return render_template("skip.html", ok=True, n=n)
+
+
 @app.route("/reset")
 def reset_page():
     return render_template("reset.html", boot=build_boot("reset", now_ts()))
@@ -904,7 +934,13 @@ def api_start():
     season = store.season_get(device, now)
     providers_done = set(season[1]) if season else set()
 
-    short_url, provider = next_ad_link(providers_done)
+    skip = 0
+    if SKIP_ENABLED:
+        try:
+            skip = int(session.get("skip", 0) or 0)
+        except (TypeError, ValueError):
+            skip = 0
+    short_url, provider = next_ad_link(providers_done, skip)
     if not short_url:
         # Only an API key is configured: create a fresh per-visitor link.
         dest = external_base() + "/g/" + GATE_SLUG

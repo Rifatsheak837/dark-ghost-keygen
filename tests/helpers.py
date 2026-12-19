@@ -6,7 +6,6 @@ for k, v in {
     "CF_TURNSTILE_SECRET": "1x0000000000000000000000000000000AA",
     "GATE_MIN_SECONDS": "0", "SHRTFLY_LINK": "https://shrtslug.biz/9bddm",
     "SHRINKME_LINK": "https://shrinki.cc/darkghost",
-    "GPLINKS_LINK": "https://gplinks.co/Darkghost",
     "VPLINK_LINK": "https://vplink.in/oQAVic",
     "SWAP_SHRINKME_VPLINK": "0",
 }.items():

@@ -13,7 +13,7 @@ class IndexState(unittest.TestCase):
         return json.loads(re.search(r'id="boot"[^>]*>(.*?)</script>', html, re.S).group(1))
 
     def test_balance_and_left_in_boot(self):
-        dg.store.season_credit("dev", "gplinks", 1000, 900)
+        dg.store.season_credit("dev", "shrinkme", 1000, 900)
         with self.c.session_transaction() as s:
             s["d"] = "dev"
         with unittest.mock.patch.object(dg, "now_ts", return_value=1100):

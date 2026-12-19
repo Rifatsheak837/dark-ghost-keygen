@@ -1,6 +1,6 @@
 # DARK GHOST — Access Key Generator
 
-A small Flask web service that issues short access keys behind a ShrtFly ad
+A small Flask web service that issues short access keys behind a sponsored ad
 step and registers each key in the app's Firebase database. It is designed to
 run free on [Render](https://render.com).
 
@@ -24,7 +24,7 @@ run free on [Render](https://render.com).
 
 Keys look like `DARK-G5N6GSBJCTHGQ`: `DARK-` plus 13 characters from a 32
 symbol alphabet (~65 bits of entropy, drawn from the OS CSPRNG). A key is valid
-for the duration of the plan it was bought on (6, 12, 18 or 24 hours). At the
+for the duration of the plan it was bought on (6, 12 or 24 hours). At the
 end of that time the server retires it in Firebase (deleted, or set to
 `inactive` with `FIREBASE_EXPIRE_MODE=inactive`).
 
@@ -53,18 +53,19 @@ work.
 
 ## Rules enforced on the server
 
-- Up to **4 ad completions (coins) per day** per public IP (`DAILY_LIMIT`).
-  Each distinct sponsor pays one coin; repeating the same sponsor pays nothing
-  and does not use a slot.
+- Up to **3 coins per day** — one per sponsor (ShrinkMe, ShrtFly, VPLink),
+  per public IP. Repeating the same sponsor pays nothing and does not use a
+  slot. The 24h key costs all 3 coins; it needs all three sponsors completed.
 - Exceeding the limit **locks that IP for 1 hour**.
 - At most **5 Continue clicks per 60 seconds** per IP, then a 5 minute wait.
-- A return in **under 30 seconds** is treated as an ad-skip: no key, and the
+- A return in **under 30 seconds** is treated as an ad-skip: no coin, and the
   challenge is burned so reloading the link cannot pass it.
-- A gateway return is accepted **only when its Referer host maps to a known
-  ad/shortener provider** (`napmap.net`, `shrinkme.io`, `shrinki.cc`, …).
-  Headerless returns, unknown referers, same-site navigation, typed URLs and
-  app-opened links are all rejected — those are what link-resolver and bypass
-  bots produce. There is no flag to relax this rule.
+- A gateway return is accepted as a real browser navigation when it carries a
+  known provider Referer, or another browser/app Referer (e.g. the Android
+  Google app), or is headerless for **ShrtFly / VPLink**. Headerless returns on
+  ShrinkMe are rejected (that is the bypass-bot signature). Typed URLs
+  (`Sec-Fetch-Site: none`), non-browser HTTP clients and stale/used challenges
+  are rejected.
 - **Turnstile is mandatory and server-checked.** The token is verified with
   Cloudflare before `/api/start` will release the ad link, together with the
   `action` (`dg-verify`) and `hostname`. Tokens are single-use.

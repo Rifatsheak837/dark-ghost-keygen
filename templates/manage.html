@@ -76,7 +76,7 @@
       <button class="pkg{% if plan == ns.sel %} sel{% endif %}{% if not afford %} poor{% endif %}"
               type="button" data-plan="{{ plan }}" data-cost="{{ cost }}"
               aria-pressed="{{ 'true' if plan == ns.sel else 'false' }}">
-        <span class="h">{{ plan }}<small>{% if plan == '24h' %}Maximum &middot; 4 coins{% else %}Access key{% endif %}</small></span>
+        <span class="h">{{ plan }}<small>{% if plan == '24h' %}Maximum &middot; 3 coins{% else %}Access key{% endif %}</small></span>
         <span class="price">{{ cost }} <span class="diam" aria-hidden="true"></span></span>
       </button>
       {% endfor %}

@@ -12,7 +12,7 @@ class Buy(unittest.TestCase):
 
     def _coins(self, n):
         now = dg.now_ts()
-        for p in ("shrtfly", "shrinkme", "gplinks", "vplink")[:n]:
+        for p in ("shrtfly", "shrinkme", "vplink")[:n]:
             dg.store.season_credit("dev", p, now, 86400)
 
     def test_buy_spends_and_issues_plan_duration(self):

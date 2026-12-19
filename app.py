@@ -85,7 +85,7 @@ SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
 # Purchasable key durations: plan -> (hours, coin cost). Fixed in code, so the
 # server always derives the cost itself and never trusts the client.
-KEY_TIERS = {"6h": (6, 1), "12h": (12, 2), "18h": (18, 3), "24h": (24, 4)}
+KEY_TIERS = {"6h": (6, 1), "12h": (12, 2), "24h": (24, 3)}
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
@@ -93,7 +93,6 @@ SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9b
 # Shared ad links. They are offered in rotation, so each "Continue" sends the
 # visitor to the next platform and traffic is split across all of them.
 SHRINKME_LINK = (os.environ.get("SHRINKME_LINK") or "https://shrinki.cc/darkghost").strip()
-GPLINKS_LINK = (os.environ.get("GPLINKS_LINK") or "https://gplinks.co/Darkghost").strip()
 VPLINK_LINK = (os.environ.get("VPLINK_LINK") or "https://vplink.in/oQAVic").strip()
 BUY_TELEGRAM = (os.environ.get("BUY_TELEGRAM") or "https://t.me/dark_leader65").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
@@ -398,7 +397,6 @@ def ad_links(now=None):
         (SHRINKME_LINK, "shrinkme"),
         (SHRTFLY_STATIC_URL, "shrtfly"),
         (VPLINK_LINK, "vplink"),
-        (GPLINKS_LINK, "gplinks"),
     ]
     if SWAP_SHRINKME_VPLINK and (int(now) // 3600) % 2 == 1:
         order[0], order[2] = order[2], order[0]
@@ -414,7 +412,7 @@ def next_ad_link(providers_done, skip=0, now=None):
     """Return the next shared ad link the season has not earned yet.
 
     Per-season selection: offer the first configured link whose provider is not
-    in ``providers_done``, so one visitor completes all four sponsors one by one
+    in ``providers_done``, so one visitor completes all three sponsors one by one
     instead of landing on a repeat. ``skip`` drops the first N providers for this
     session (the secret /skip links used when a provider is down). When all are
     done (or there is no season yet) fall back to the old global-counter
@@ -491,8 +489,6 @@ PROVIDER_HOSTS = {
     "shrtfly.net": "shrtfly", "napmap.net": "shrtfly",
     "shrinkme.io": "shrinkme", "shrinki.cc": "shrinkme", "shrinke.me": "shrinkme",
     "shrinkme.click": "shrinkme", "themezon.net": "shrinkme",
-    "gplinks.co": "gplinks", "gplinks.in": "gplinks", "gplink.in": "gplinks",
-    "gplinks.com": "gplinks",
     "vplink.in": "vplink", "vplink.co": "vplink",
 }
 
@@ -733,7 +729,7 @@ def policy():
 def buy():
     """The coin shop: spend this device's balance on a key.
 
-    The four packages come from ``KEY_TIERS`` so the page can never show a
+    The three packages come from ``KEY_TIERS`` so the page can never show a
     price the server would not honour. ``managed`` is the device's "Your keys"
     list (only the ones still in their display window). ``now`` lets the
     template render each key's countdown without a second round trip.
@@ -950,7 +946,7 @@ def api_start():
         return jsonify({"ok": False, "error": "not_configured"}), 503
 
     # Offer a sponsor this season has not earned yet, so one visitor completes
-    # all four links one by one instead of landing on a repeat.
+    # all three links one by one instead of landing on a repeat.
     season = store.season_get(device, now)
     providers_done = set(season[1]) if season else set()
 
@@ -1045,8 +1041,8 @@ def gateway(slug):
     # back takes far longer.
     if why == "cross-site":
         # ShrtFly and VPLink genuinely return headerless for some browsers.
-        # ShrinkMe and GPLinks always send a mapped Referer, so a headerless hit
-        # for them is a bypass (the link-resolver bot).
+        # ShrinkMe always sends a mapped Referer, so a headerless hit for it
+        # is a bypass (the link-resolver bot).
         if c_provider not in ("shrtfly", "vplink"):
             store.challenge_delete(cid)
             session.pop("pending", None)

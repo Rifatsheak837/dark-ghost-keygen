@@ -22,8 +22,8 @@ class GatewayCredit(unittest.TestCase):
             s["pending"] = "cid1"; s["d"] = "dev"
 
     def test_referer_return_credits_one(self):
-        self._challenge("gplinks")
-        r = self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self._challenge("shrinkme")
+        r = self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                                "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
@@ -41,7 +41,7 @@ class GatewayCredit(unittest.TestCase):
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
     def test_headerless_on_referer_provider_is_rejected(self):
-        # ShrinkMe/GPLinks/VPLink genuinely send a Referer; headerless is a bypass.
+        # ShrinkMe genuinely sends a Referer; headerless is a bypass.
         self._challenge("shrinkme")
         self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
@@ -75,23 +75,23 @@ class GatewayCredit(unittest.TestCase):
         self.assertEqual(dg.store.season_get("other-device", dg.now_ts())[0], 1)
 
     def test_repeat_provider_credits_zero(self):
-        self._challenge("gplinks")
-        self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self._challenge("shrinkme")
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
-        self._challenge("gplinks")  # offered the same provider again
-        self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self._challenge("shrinkme")  # offered the same provider again
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
     def test_repeat_provider_does_not_advance_daily_counter(self):
         ip = "1.2.3.4"
         self.assertIsNone(dg.store.rate_get(ip))
-        self._challenge("gplinks")
-        self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self._challenge("shrinkme")
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": ip})
         self.assertEqual(dg.store.rate_get(ip)[1], 1)
-        self._challenge("gplinks")  # offered the same provider again
-        self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self._challenge("shrinkme")  # offered the same provider again
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": ip})
         # A repeat earns nothing and burns no daily slot.
         self.assertEqual(dg.store.rate_get(ip)[1], 1)
@@ -104,11 +104,11 @@ class GatewayCredit(unittest.TestCase):
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 
     def test_used_challenge_does_not_credit_again(self):
-        self._challenge("gplinks")
-        self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self._challenge("shrinkme")
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
         with self.c.session_transaction() as s:
             s["pending"] = "cid1"  # replay the same, now-deleted challenge
-        self.c.get("/g/testgate", headers={"Referer": "https://gplinks.co/x",
+        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)

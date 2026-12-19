@@ -13,7 +13,7 @@ class Maintenance(unittest.TestCase):
         # underlying containers too.
         dg.store = MemoryStore()
         # Expired at NOW: season expires 1900, display window ends 1500.
-        dg.store.season_credit("dev", "gplinks", 1000, 900)
+        dg.store.season_credit("dev", "shrinkme", 1000, 900)
         dg.store.managed_add("dev", "DARK-AAA", 5000, 1500)
         # Still live at NOW: season expires 1000899, display window 1000899.
         dg.store.season_credit("live", "vplink", NOW, 900)

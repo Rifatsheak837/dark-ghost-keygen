@@ -113,14 +113,14 @@ class TelegramFlow(unittest.TestCase):
                         headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
             text = [p for m, p in calls if m == "sendMessage"][-1]["text"]
             self.assertIn("DGC: 1", text)
-            self.assertIn("Tasks completed: 1", text)
+            self.assertIn("Tasks total: 1", text)
 
             calls.clear()
             dg.wallet._patch({"accounts/123/blocked_until": dg.now_ts() + 3600})
             self.c.post("/tg/webhook", json=profile,
                         headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
             text = [p for m, p in calls if m == "sendMessage"][-1]["text"]
-            self.assertIn("Come back in", text)
+            self.assertIn("Try again in", text)
         finally:
             telegram_bot.tg_api = original
 
@@ -148,7 +148,7 @@ class TelegramFlow(unittest.TestCase):
                         headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
             sent = [p for m, p in calls if m == "sendMessage"]
             self.assertTrue(sent)
-            self.assertIn("Please join all our official channels", sent[-1]["text"])
+            self.assertIn("Join all three official channels", sent[-1]["text"])
             self.assertTrue(sent[-1]["reply_markup"]["inline_keyboard"])
         finally:
             telegram_bot.tg_api = original

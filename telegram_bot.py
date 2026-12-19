@@ -140,14 +140,12 @@ def missing_channels(tg_id):
 
 def join_text():
     return (
-        "👻🔑 DARK GHOST GETKEY BOT\n\n"
-        "⚠️ Please join all our official channels before generating your key!\n\n"
-        "📢 Official Channels & Group:\n\n"
-        "👉 Main Channel: https://t.me/darkff62\n"
-        "👉 Official Group: https://t.me/ffbdhacker_11\n"
-        "👉 2nd Channel (Files): https://t.me/darkff2and\n\n"
-        "✅ Once joined, you're ready to get your key! 😋👍🏻\n\n"
-        "Then send /getkey to start."
+        "Dark Ghost GetKey\n\n"
+        "Join all three official channels to continue:\n"
+        "• Main Channel\n"
+        "• Official Group\n"
+        "• 2nd Channel (Files)\n\n"
+        "After joining, send /getkey."
     )
 
 
@@ -158,27 +156,26 @@ def join_buttons():
 
 def welcome_text():
     return (
-        "👻🔑 DARK GHOST GETKEY\n\n"
-        "Earn DG Coins by completing a sponsor step, then spend them on keys.\n"
-        "Your coins stay in your wallet.\n\n"
-        "/getkey — get your personal task link (4 tasks, then a 12h rest)\n"
+        "Dark Ghost GetKey\n\n"
+        "Earn DG Coins by completing sponsor tasks and spend them on keys.\n"
+        "Your coins are saved to your account.\n\n"
+        "/getkey — task link\n"
         "/buy — key prices\n"
-        "/profile — your coins and completed tasks\n"
-        "/help — all commands"
+        "/profile — balance and tasks\n"
+        "/help — commands"
     )
 
 
 def help_text():
     return (
-        "Commands:\n"
-        "/getkey — open the site and earn coins / get a key\n"
+        "Commands\n\n"
+        "/getkey — personal task link (valid %d minutes)\n"
         "/buy — key prices\n"
-        "/profile — your name, username, coins and tasks\n"
-        "/start — welcome\n"
+        "/profile — balance and tasks\n"
+        "/start — start\n"
         "/help — this message\n\n"
-        "Rules: 4 tasks max, then 12 hours rest. Each task gives 1 DGC.\n"
-        "Coins are earned only after a verified sponsor step on the site."
-    )
+        "Rules: each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
+    ) % (link_ttl() // 60)
 
 
 # --------------------------------------------------------------------------- #
@@ -205,46 +202,51 @@ def make_link_url(wallet, tg_id, base_url, now, to=None):
     return url
 
 
-def _block_text(seconds):
+def _fmt_left(seconds):
     seconds = max(0, int(seconds))
     hours = seconds // 3600
     minutes = (seconds % 3600) // 60
     if seconds % 60 and minutes == 0:
         minutes = 1
-    return (
-        "⛔ You finished all challenges.\n"
-        "Come back in %d hour %d minute." % (hours, minutes)
-    )
+    if hours and minutes:
+        return "%dh %dm" % (hours, minutes)
+    if hours:
+        return "%dh" % hours
+    return "%dm" % minutes
+
+
+def _block_text(seconds):
+    return "Task limit reached.\nTry again in %s." % _fmt_left(seconds)
 
 
 def _profile_text(status, sender):
-    first = (sender.get("first_name") or "").strip()
+    first = (sender.get("first_name") or status.get("first_name") or "").strip()
     last = (sender.get("last_name") or "").strip()
     name = (first + " " + last).strip() or "—"
-    username = sender.get("username")
+    username = sender.get("username") or status.get("username")
     lines = [
-        "👤 Profile",
+        "Profile",
         "",
         "Name: %s" % name,
         "Username: %s" % (("@" + username) if username else "—"),
         "DGC: %d" % status["balance"],
-        "Tasks completed: %d" % status["tasks_total"],
-        "Tasks this round: %d / 4" % status["tasks_window"],
+        "Tasks this round: %d/4" % status["tasks_window"],
+        "Tasks total: %d" % status["tasks_total"],
     ]
     if status["block_seconds_left"]:
-        lines.append("Rest: %s" % _block_text(status["block_seconds_left"]).split("\n")[1])
+        lines.append("Rest: %s" % _fmt_left(status["block_seconds_left"]))
     else:
         lines.append("Tasks left: %d" % status["tasks_left"])
     return "\n".join(lines)
 
 
 def _buy_text(status):
-    lines = ["🛒 Key prices", ""]
+    lines = ["Key prices", ""]
     for label, cost in KEY_PRICES:
-        lines.append("• %s — %d DGC" % (label, cost))
-    lines.append("")
+        lines.append("%s — %d DGC" % (label, cost))
     if status is not None:
-        lines.append("Your wallet: %d DGC" % status["balance"])
+        lines.append("")
+        lines.append("Wallet: %d DGC" % status["balance"])
     return "\n".join(lines)
 
 
@@ -286,21 +288,21 @@ def handle_update(update, wallet, base_url, now=None):
         send_message(chat_id, welcome_text())
     elif command == "/getkey":
         if not wallet.enabled:
-            send_message(chat_id, "The wallet is not configured yet. Please try again later.")
+            send_message(chat_id, "Wallet is unavailable. Try again later.")
             return
         if missing_channels(tg_id):
             send_message(chat_id, join_text(), join_buttons())
             return
         if not _can_make_link(tg_id, now):
-            send_message(chat_id, "Too many link requests. Please wait a minute and try again.")
+            send_message(chat_id, "Too many link requests. Try again in a minute.")
             return
         url = make_link_url(wallet, tg_id, base_url, now)
         send_message(
             chat_id,
-            "🎯 Your task link is ready.\n"
-            "Complete a sponsor step to earn 1 DGC. You can do up to 4 tasks.\n"
-            "This link works once and expires in %d minutes." % (link_ttl() // 60),
-            [("Open GETKEY", url)],
+            "Task link ready.\n"
+            "Valid for %d minutes, single use.\n"
+            "Each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest." % (link_ttl() // 60),
+            [("Open GetKey", url)],
         )
     elif command == "/buy":
         buttons = []
@@ -310,10 +312,10 @@ def handle_update(update, wallet, base_url, now=None):
         send_message(chat_id, _buy_text(status), buttons)
     elif command == "/profile":
         if not wallet.enabled:
-            send_message(chat_id, "The wallet is not configured yet. Please try again later.")
+            send_message(chat_id, "Wallet is unavailable. Try again later.")
             return
         send_message(chat_id, _profile_text(status, sender))
     elif command == "/help":
         send_message(chat_id, help_text())
     else:
-        send_message(chat_id, "Send /getkey to get your task link, /buy for prices, or /help for all commands.")
+        send_message(chat_id, "Unknown command. Use /getkey, /buy, or /profile.")

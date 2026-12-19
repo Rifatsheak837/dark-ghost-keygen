@@ -36,6 +36,8 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, ses
 from firebase_db import Firebase, FirebaseError
 from security import client_ip, new_key
 from store import get_store
+import telegram_bot
+from wallet import Wallet
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("darkghost")
@@ -122,6 +124,18 @@ if not GATE_SLUG:
 
 store = get_store()
 firebase = Firebase()
+wallet = Wallet(firebase)
+
+# A Telegram task link and challenge live for 15 minutes (not 30).
+TG_TASK_TTL_SECONDS = _int_env("TG_TASK_TTL_SECONDS", 900)
+
+
+def is_tg_device(device):
+    return isinstance(device, str) and device.startswith("tg:")
+
+
+def tg_id_of(device):
+    return device[3:] if is_tg_device(device) else None
 
 
 @app.after_request
@@ -263,6 +277,7 @@ def maybe_cleanup(now=None):
         store.click_prune(now)
         store.season_prune(now)
         store.managed_prune(now)
+        wallet.prune_links(now)
     except Exception:  # noqa: BLE001 - cleanup must never break a request
         log.exception("cleanup failed")
     with _reset_lock:
@@ -353,7 +368,7 @@ def turnstile_gate():
     path = request.path
     if (path in GATE_EXEMPT or path.startswith("/static/")
             or path.startswith("/g/") or path.startswith("/api/")
-            or path.startswith("/skip")):
+            or path.startswith("/skip") or path.startswith("/tg/")):
         return None
     if not TURNSTILE_SITE_KEY:
         return None
@@ -364,7 +379,14 @@ def turnstile_gate():
 
 
 def get_device():
-    """Return this browser's hidden device id, creating it if needed."""
+    """Return this browser's hidden device id, creating it if needed.
+
+    A Telegram link binds the session to ``tg:<id>`` instead, so the persistent
+    wallet, the challenges and the keys all use the same identity.
+    """
+    tg_id = session.get("tg_id")
+    if tg_id:
+        return "tg:%s" % tg_id
     device = session.get("d")
     if not device:
         device = secrets.token_hex(16)
@@ -634,9 +656,14 @@ def season_payload(device, now):
 
     ``left`` is the seconds until the season (and its balance) expires, so the
     balance chip on every page can count down without another round trip.
-    ``tag`` is a short masked label for the dashboard popover.
+    ``tag`` is a short masked label for the dashboard popover. A Telegram
+    session has a persistent wallet instead: the balance never expires and the
+    chip shows it as saved.
     """
     tag = season_tag(device)
+    if is_tg_device(device):
+        balance = wallet.balance(tg_id_of(device)) if wallet.enabled else 0
+        return {"balance": balance, "left": 0, "tag": tag, "persistent": True}
     season = store.season_get(device, now)
     if not season:
         return {"balance": 0, "left": 0, "tag": tag}
@@ -848,13 +875,22 @@ def api_buy():
         return jsonify({"ok": False, "error": "season"}), 403
 
     hours, cost = tier
-    if not store.season_spend(device, cost, now):
+    tg_id = tg_id_of(device)
+    if tg_id:
+        if not wallet.enabled:
+            return jsonify({"ok": False, "error": "backend"}), 503
+        if not wallet.spend(tg_id, cost, now, reason="buy", ref=plan):
+            return jsonify({"ok": False, "error": "balance"}), 409
+    elif not store.season_spend(device, cost, now):
         return jsonify({"ok": False, "error": "balance"}), 409
 
     key, expires_at = issue_key(ip, device, now, hours * 3600)
     if key is None:
         # The spend already happened; give the coins back and report failure.
-        store.season_refund(device, cost, now)
+        if tg_id:
+            wallet.refund(tg_id, cost, now, reason="refund", ref=plan)
+        else:
+            store.season_refund(device, cost, now)
         return jsonify({"ok": False, "error": "backend"}), 503
 
     display_until = now + MANAGED_KEY_TTL_SECONDS
@@ -929,15 +965,33 @@ def api_start():
         return jsonify({"ok": False, "error": "cooldown", "retry_after": 300}), 429
     store.click_set(ip, c_start, c_count, 0)
 
-    window_start, count, blocked_until = rate_snapshot(ip, now)
+    if is_tg_device(device):
+        # Telegram users have their own 4-task / 12-hour window, so the daily
+        # per-IP key limit would block them unfairly on shared connections.
+        if not wallet.enabled:
+            return jsonify({"ok": False, "error": "not_configured"}), 503
+        tg_status = wallet.status(tg_id_of(device), now)
+        if tg_status["block_seconds_left"] > 0:
+            return jsonify({
+                "ok": False,
+                "error": "blocked",
+                "retry_after": tg_status["block_seconds_left"],
+            }), 429
+        providers_done = set(tg_status.get("providers") or [])
+        challenge_ttl = TG_TASK_TTL_SECONDS
+    else:
+        window_start, count, blocked_until = rate_snapshot(ip, now)
 
-    if blocked_until > now:
-        return jsonify({"ok": False, "error": "blocked", "retry_after": blocked_until - now}), 429
-    if count >= DAILY_LIMIT:
-        blocked_until = now + BLOCK_SECONDS
-        store.rate_set(ip, window_start, count, blocked_until)
-        log.info("blocked ip=%s after %s keys", ip, count)
-        return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
+        if blocked_until > now:
+            return jsonify({"ok": False, "error": "blocked", "retry_after": blocked_until - now}), 429
+        if count >= DAILY_LIMIT:
+            blocked_until = now + BLOCK_SECONDS
+            store.rate_set(ip, window_start, count, blocked_until)
+            log.info("blocked ip=%s after %s keys", ip, count)
+            return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
+        season = store.season_get(device, now)
+        providers_done = set(season[1]) if season else set()
+        challenge_ttl = CHALLENGE_TTL_SECONDS
 
     if not ads_ready() or not GATE_SLUG:
         return jsonify({"ok": False, "error": "not_configured"}), 503
@@ -947,9 +1001,6 @@ def api_start():
 
     # Offer a sponsor this season has not earned yet, so one visitor completes
     # all three links one by one instead of landing on a repeat.
-    season = store.season_get(device, now)
-    providers_done = set(season[1]) if season else set()
-
     skip = 0
     if SKIP_ENABLED:
         until = session.get("skip_until", 0) or 0
@@ -972,7 +1023,7 @@ def api_start():
         provider = "shrtfly"
 
     cid = secrets.token_urlsafe(32)
-    store.challenge_add(cid, ip, device, provider, now, now + CHALLENGE_TTL_SECONDS)
+    store.challenge_add(cid, ip, device, provider, now, now + challenge_ttl)
     session["pending"] = cid
     session.permanent = True
 
@@ -1061,31 +1112,42 @@ def gateway(slug):
             session["error"] = "invalid"
             return redirect("/")
 
-    window_start, count, blocked_until = rate_snapshot(ip, now)
-    if count >= DAILY_LIMIT:
-        blocked_until = now + BLOCK_SECONDS
-        store.rate_set(ip, window_start, count, blocked_until)
-        store.challenge_delete(cid)
-        session.pop("pending", None)
-        session["error"] = "limit"
-        return redirect("/")
+    tg_session = is_tg_device(device)
+    if not tg_session:
+        window_start, count, blocked_until = rate_snapshot(ip, now)
+        if count >= DAILY_LIMIT:
+            blocked_until = now + BLOCK_SECONDS
+            store.rate_set(ip, window_start, count, blocked_until)
+            store.challenge_delete(cid)
+            session.pop("pending", None)
+            session["error"] = "limit"
+            return redirect("/")
 
+    credit_status = "ok"
     try:
-        balance, providers, expires_at, credited = store.season_credit(
-            device, provider, now, SEASON_TTL_SECONDS
-        )
+        if tg_session:
+            if not wallet.enabled:
+                raise RuntimeError("wallet is not configured")
+            balance, credited, credit_status = wallet.credit(tg_id_of(device), provider, now)
+        else:
+            balance, providers, expires_at, credited = store.season_credit(
+                device, provider, now, SEASON_TTL_SECONDS
+            )
         store.challenge_delete(cid)
         session.pop("pending", None)
     except Exception:  # noqa: BLE001 - never 500 on the money path
         log.exception("gateway credit failed ip=%s provider=%s", ip, provider)
         session["error"] = "backend"
         return redirect("/")
-    if credited:
+    if credited and not tg_session:
         # Only a coin that actually landed burns a daily slot. Repeating the
         # same sponsor earns nothing and must not count against the cap.
         store.rate_set(ip, window_start, count + 1, 0)
-    session["last_credit"] = {"coin": 1 if credited else 0}
-    log.info("credit ip=%s provider=%s credited=%s balance=%s", ip, provider, credited, balance)
+    session["last_credit"] = {
+        "coin": 1 if credited else 0,
+        "blocked": credit_status == "blocked",
+    }
+    log.info("credit ip=%s provider=%s credited=%s balance=%s tg=%s", ip, provider, credited, balance, tg_session)
     return redirect("/")
 
 
@@ -1144,6 +1206,43 @@ def api_verify():
             pass
         return jsonify({"ok": True, "valid": False, "reason": "expired"})
     return jsonify({"ok": True, "valid": False, "reason": "unknown"})
+
+
+# --------------------------------------------------------------------------- #
+# Telegram bot
+# --------------------------------------------------------------------------- #
+@app.route("/tg/webhook", methods=["POST"])
+def tg_webhook():
+    secret = telegram_bot.webhook_secret()
+    if not secret:
+        log.error("telegram webhook called without TELEGRAM_WEBHOOK_SECRET")
+        abort(403)
+    if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != secret:
+        abort(403)
+    update = request.get_json(silent=True) or {}
+    try:
+        telegram_bot.handle_update(update, wallet, external_base())
+    except Exception:  # noqa: BLE001 - never fail the webhook
+        log.exception("telegram update failed")
+    return "ok", 200
+
+
+@app.route("/tg/<token>")
+def tg_entry(token):
+    """Consume a single-use bot link and bind this session to the Telegram id."""
+    if not wallet.enabled:
+        session["error"] = "expired"
+        return redirect("/")
+    tg_id = wallet.consume_link(token, now_ts(), telegram_bot.link_secret())
+    if not tg_id:
+        session["error"] = "expired"
+        return redirect("/")
+    session["tg_id"] = str(tg_id)
+    session.pop("d", None)
+    session.pop("pending", None)
+    session.permanent = True
+    log.info("telegram entry tg=%s", tg_id)
+    return redirect("/buy" if request.args.get("to") == "buy" else "/")
 
 
 @app.route("/stats")

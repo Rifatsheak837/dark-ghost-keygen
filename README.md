@@ -184,3 +184,47 @@ but cannot obtain the key algorithm, mint a key, forge a challenge, or bypass
 the IP limit from the client. No Firebase credential is ever sent to the
 browser. A hard limit remains: an IP identifies a connection, not a person, so
 VPNs and shared networks still exist.
+## Telegram bot (@Dark_Ghost_Key_bot)
+
+A private bot sits in front of the same site. It never issues coins or keys
+itself: it checks channel membership, hands the user a **single-use 15-minute
+link** to `/tg/<token>`, and the existing Turnstile + sponsor + gateway flow
+credits the Telegram wallet. Four completed sponsors trigger a 12-hour rest.
+
+- `/start` — checks the three required chats; if the user has not joined, shows
+  the join message with inline URL buttons. Joined users get the welcome text.
+- `/getkey` — re-checks membership, then sends the personal link button. The
+  link and its challenge expire after 15 minutes (`TG_TASK_TTL_SECONDS`).
+- `/buy` — key prices (6h = 1 DGC, 12h = 2, 24h = 3) and a button to the shop.
+- `/profile` — name, @username, DGC balance, tasks done this round and in total.
+- Any message during the 12-hour rest returns the remaining hours/minutes.
+
+### Telegram env vars
+
+| Variable | Purpose |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | bot token from @BotFather (secret) |
+| `TELEGRAM_WEBHOOK_SECRET` | `secret_token` Telegram echoes on every update |
+| `TELEGRAM_LINK_SECRET` | HMAC key for links (falls back to `SECRET_KEY`) |
+| `TELEGRAM_LINK_TTL` | link lifetime seconds (default `900`) |
+| `TG_TASK_TTL_SECONDS` | Telegram challenge lifetime (default `900`) |
+| `TELEGRAM_CHANNELS` | optional JSON list of required chats |
+
+The bot must be an **administrator** in all three chats, otherwise Telegram
+refuses `getChatMember` and the join gate stays closed:
+`@darkff62`, `@ffbdhacker_11`, `@darkff2and`.
+
+### Wallet
+
+`darkghostTg/` in Firebase: `accounts/<id>` (balance, tasks, window, block),
+`ledger/<id>/<entry>` (append-only), `links/<nonce>` (single-use). All balance
+changes run under one process lock and are written in one multi-path update.
+The service runs a single worker; move this to Postgres before scaling out.
+R2 is not used for the live balance — it is a good place for nightly ledger
+exports.
+
+### Register the webhook
+
+```
+https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://dark-ghost-keygen.onrender.com/tg/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>
+```

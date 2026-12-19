@@ -34,7 +34,7 @@
     Contact
   </a>
   <div class="chipwrap">
-    <button class="coinchip" type="button" data-dgc-chip data-left="{{ boot.season.left }}" data-tag="{{ boot.season.tag }}" aria-expanded="false" aria-haspopup="true" aria-controls="dgc-pop" title="DG Coins">
+    <button class="coinchip" type="button" data-dgc-chip data-left="{{ boot.season.left }}" data-tag="{{ boot.season.tag }}" data-persistent="{{ '1' if boot.season.persistent else '0' }}" aria-expanded="false" aria-haspopup="true" aria-controls="dgc-pop" title="DG Coins">
       <span class="diam" aria-hidden="true"></span>
       <span class="chipbal" data-dgc-balance>{{ boot.season.balance }} DGC</span>
       {%- if boot.season.left %}<span class="chipleft" data-dgc-left>{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}</span>{% endif %}
@@ -50,9 +50,9 @@
       </div>
       <div class="poprow">
         <span class="popk">Timer</span>
-        <span class="popv poptimer{% if not boot.season.left %} idle{% endif %}" data-dgc-timer>{% if boot.season.left %}{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}{% else %}15:00{% endif %}</span>
+        <span class="popv poptimer{% if not boot.season.left %} idle{% endif %}" data-dgc-timer>{% if boot.season.persistent %}Saved{% elif boot.season.left %}{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}{% else %}15:00{% endif %}</span>
       </div>
-      <p class="popnote" data-dgc-note{% if boot.season.left %} hidden{% endif %}>Starts when you earn your next coin.</p>
+      <p class="popnote" data-dgc-note{% if boot.season.left %} hidden{% endif %}>{% if boot.season.persistent %}Saved in your Telegram wallet.{% else %}Starts when you earn your next coin.{% endif %}</p>
       <a class="popopen" href="/buy">Open Buy</a>
     </div>
   </div>
@@ -93,7 +93,7 @@
           Continue to step
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M5 12h12.2l-4.6-4.6L14 6l6 6-6 6-1.4-1.4 4.6-4.6H5z"/></svg>
         </button>
-        <p class="micro">1 DG Coin per step &middot; coins expire in 15 minutes</p>
+        <p class="micro">{% if boot.season.persistent %}1 DG Coin per step &middot; coins stay in your wallet{% else %}1 DG Coin per step &middot; coins expire in 15 minutes{% endif %}</p>
       </div>
 
       <div id="view-waiting" class="view">
@@ -106,14 +106,14 @@
           <span class="coin" aria-hidden="true"><span class="diam"></span></span>
           <div>
             <div class="big" id="success-title">{% if boot.credited %}You received 1 DG Coin{% else %}This sponsor was already credited{% endif %}</div>
-            <div class="sub" id="success-msg">{% if boot.credited %}Spend it on a key within 15 minutes.{% else %}Already credited. Try a different sponsor.{% endif %}</div>
+            <div class="sub" id="success-msg">{% if boot.credited %}{% if boot.season.persistent %}Saved to your wallet. Complete another task or buy a key.{% else %}Spend it on a key within 15 minutes.{% endif %}{% else %}Already credited. Try a different sponsor.{% endif %}</div>
           </div>
         </div>
         <div class="btnrow">
           <a class="btn" href="/buy">Buy key</a>
           <button id="success-continue" class="btn ghost" type="button">Continue</button>
         </div>
-        <p class="body">Complete all three sponsors to unlock the 24-hour key.</p>
+        <p class="body">{% if boot.season.persistent %}You can complete up to 4 tasks, then take a 12-hour rest.{% else %}Complete all three sponsors to unlock the 24-hour key.{% endif %}</p>
       </div>
 
       <div id="view-error" class="view">

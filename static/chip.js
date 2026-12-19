@@ -38,6 +38,7 @@
   left = Math.max(0, left || 0);
 
   var tag = (chip.getAttribute("data-tag") || season.tag || "").toString();
+  var persistent = chip.getAttribute("data-persistent") === "1" || season.persistent === true;
 
   // The idle timer shows the full season window (SEASON_TTL_SECONDS = 15:00).
   var IDLE = 900;
@@ -51,10 +52,24 @@
   function active() { return left > 0; }
 
   function paint() {
-    if (leftEl) leftEl.textContent = fmt(left);
-    chip.classList.toggle("hot", active() && left <= 120);
     if (chipBal && panelBal) panelBal.textContent = chipBal.textContent;
     if (tagEl && tag) tagEl.textContent = "#" + tag;
+    if (persistent) {
+      // Telegram wallet: the balance never expires, so there is no countdown.
+      if (leftEl) leftEl.textContent = "";
+      chip.classList.remove("hot");
+      if (timerEl) {
+        timerEl.textContent = "Saved";
+        timerEl.classList.add("idle");
+      }
+      if (noteEl) {
+        noteEl.hidden = false;
+        noteEl.textContent = "Saved in your Telegram wallet.";
+      }
+      return;
+    }
+    if (leftEl) leftEl.textContent = fmt(left);
+    chip.classList.toggle("hot", active() && left <= 120);
     if (timerEl) {
       timerEl.textContent = active() ? fmt(left) : fmt(IDLE);
       timerEl.classList.toggle("idle", !active());

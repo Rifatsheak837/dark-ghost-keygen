@@ -34,7 +34,7 @@
     Contact
   </a>
   <div class="chipwrap">
-    <button class="coinchip" type="button" data-dgc-chip data-left="{{ boot.season.left }}" data-tag="{{ boot.season.tag }}" aria-expanded="false" aria-haspopup="true" aria-controls="dgc-pop" title="DG Coins">
+    <button class="coinchip" type="button" data-dgc-chip data-left="{{ boot.season.left }}" data-tag="{{ boot.season.tag }}" data-persistent="{{ '1' if boot.season.persistent else '0' }}" aria-expanded="false" aria-haspopup="true" aria-controls="dgc-pop" title="DG Coins">
       <span class="diam" aria-hidden="true"></span>
       <span class="chipbal" data-dgc-balance>{{ boot.season.balance }} DGC</span>
       {%- if boot.season.left %}<span class="chipleft" data-dgc-left>{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}</span>{% endif %}
@@ -50,9 +50,9 @@
       </div>
       <div class="poprow">
         <span class="popk">Timer</span>
-        <span class="popv poptimer{% if not boot.season.left %} idle{% endif %}" data-dgc-timer>{% if boot.season.left %}{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}{% else %}15:00{% endif %}</span>
+        <span class="popv poptimer{% if not boot.season.left %} idle{% endif %}" data-dgc-timer>{% if boot.season.persistent %}Saved{% elif boot.season.left %}{{ boot.season.left // 60 }}:{{ '%02d'|format(boot.season.left % 60) }}{% else %}15:00{% endif %}</span>
       </div>
-      <p class="popnote" data-dgc-note{% if boot.season.left %} hidden{% endif %}>Starts when you earn your next coin.</p>
+      <p class="popnote" data-dgc-note{% if boot.season.left %} hidden{% endif %}>{% if boot.season.persistent %}Saved in your Telegram wallet.{% else %}Starts when you earn your next coin.{% endif %}</p>
       <a class="popopen" href="/buy">Open Buy</a>
     </div>
   </div>

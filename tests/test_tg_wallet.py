@@ -1,0 +1,105 @@
+import unittest
+
+from wallet import Wallet
+
+
+class FakeFirebase:
+    """In-memory stand-in for the Firebase REST calls the wallet makes."""
+
+    enabled = True
+
+    def __init__(self):
+        self.data = {}
+
+    def _get(self, path):
+        node = self.data
+        if not path:
+            return node
+        for part in path.split("/"):
+            if not isinstance(node, dict):
+                return None
+            node = node.get(part)
+            if node is None:
+                return None
+        return node
+
+    def _set(self, path, value):
+        parts = [p for p in path.split("/") if p]
+        if not parts:
+            return
+        node = self.data
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        if value is None:
+            node.pop(parts[-1], None)
+        else:
+            node[parts[-1]] = value
+
+    def _call(self, method, path, payload=None, timeout=8):
+        if method == "GET":
+            return self._get(path.strip("/"))
+        if method == "PATCH":
+            for key, value in (payload or {}).items():
+                self._set(key.strip("/"), value)
+            return None
+        if method == "PUT":
+            self._set(path.strip("/"), payload)
+            return payload
+        if method == "DELETE":
+            self._set(path.strip("/"), None)
+            return None
+        raise AssertionError("unexpected method " + method)
+
+
+class WalletTests(unittest.TestCase):
+    def setUp(self):
+        self.wallet = Wallet(FakeFirebase(), node="darkghostTg")
+
+    def test_credit_once_per_provider(self):
+        balance, credited, status = self.wallet.credit("1", "shrinkme", 1000)
+        self.assertEqual((balance, credited, status), (1, True, "ok"))
+        balance, credited, status = self.wallet.credit("1", "shrinkme", 1001)
+        self.assertEqual((balance, credited, status), (1, False, "repeat"))
+        balance, credited, status = self.wallet.credit("1", "vplink", 1002)
+        self.assertEqual((balance, credited, status), (2, True, "ok"))
+
+    def test_four_tasks_then_twelve_hour_rest(self):
+        now = 10_000
+        for provider in ("shrinkme", "vplink", "shrtfly", "other"):
+            _balance, credited, _status = self.wallet.credit("2", provider, now)
+            self.assertTrue(credited)
+        status = self.wallet.status("2", now + 1)
+        self.assertEqual(status["tasks_total"], 4)
+        self.assertGreater(status["block_seconds_left"], 11 * 3600)
+        _balance, credited, result = self.wallet.credit("2", "shrinkme", now + 2)
+        self.assertEqual(result, "blocked")
+        self.assertFalse(credited)
+        # After the rest the window resets.
+        later = now + 12 * 3600 + 5
+        balance, credited, result = self.wallet.credit("2", "shrinkme", later)
+        self.assertEqual((balance, credited, result), (5, True, "ok"))
+
+    def test_spend_and_refund(self):
+        self.wallet.credit("3", "shrinkme", 100)
+        self.assertTrue(self.wallet.spend("3", 1, 101))
+        self.assertEqual(self.wallet.balance("3"), 0)
+        self.assertFalse(self.wallet.spend("3", 1, 102))
+        self.wallet.refund("3", 1, 103)
+        self.assertEqual(self.wallet.balance("3"), 1)
+
+    def test_link_is_single_use_and_signed(self):
+        token = self.wallet.make_link("4", 500, "secret", ttl=600)
+        self.assertEqual(self.wallet.consume_link(token, 501, "secret"), "4")
+        self.assertIsNone(self.wallet.consume_link(token, 502, "secret"))
+        other = self.wallet.make_link("4", 503, "secret", ttl=600)
+        self.assertIsNone(self.wallet.consume_link(other, 504, "wrong"))
+        self.assertIsNone(self.wallet.consume_link(other, 2000, "secret"))
+
+    def test_prune_links(self):
+        self.wallet.make_link("5", 100, "secret", ttl=1)
+        self.assertEqual(self.wallet.prune_links(100 + 3600 + 2), 1)
+        self.assertFalse(self.wallet._get("links"))
+
+
+if __name__ == "__main__":
+    unittest.main()

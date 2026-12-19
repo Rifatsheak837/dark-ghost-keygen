@@ -175,7 +175,7 @@ class TelegramFlow(unittest.TestCase):
             self.c.post("/tg/webhook", json={"callback_query": dict(base, data="menu")}, headers=headers)
             self.assertEqual(calls[0][0], "answerCallbackQuery")
             edit = [p for m, p in calls if m == "editMessageText"][-1]
-            self.assertIn("Dark Ghost GetKey", edit["text"])
+            self.assertIn("DARK GHOST GETKEY", edit["text"])
             self.assertEqual(edit["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "key")
 
             calls.clear()
@@ -183,7 +183,7 @@ class TelegramFlow(unittest.TestCase):
             self.assertEqual(sum(1 for m, _ in calls if m == "getChatMember"), 3)
             edit = [p for m, p in calls if m == "editMessageText"][-1]
             self.assertIn("/tg/", edit["reply_markup"]["inline_keyboard"][0][0]["url"])
-            self.assertIn("Valid for 15 minutes", edit["text"])
+            self.assertIn("within 15 minutes", edit["text"])
 
             calls.clear()
             state["member"] = False
@@ -203,6 +203,73 @@ class TelegramFlow(unittest.TestCase):
             self.c.post("/tg/webhook", json={"callback_query": dict(base, data="profile")}, headers=headers)
             answers = [p for m, p in calls if m == "answerCallbackQuery"]
             self.assertTrue(answers and "Try again in" in answers[-1]["text"])
+        finally:
+            telegram_bot.tg_api = original
+
+    def test_buy_callback_and_task_route(self):
+        original = telegram_bot.tg_api
+        calls = []
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            if method == "getChatMember":
+                return {"ok": True, "result": {"status": "member"}}
+            return {"ok": True, "result": {"message_id": 11}}
+
+        telegram_bot.tg_api = fake_api
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"}
+        try:
+            now = dg.now_ts()
+            token = dg.wallet.make_link("321", now, "link-secret", ttl=600)
+            response = self.c.get("/tg/task/" + token)
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(response.headers["Location"].startswith("http"))
+            with self.c.session_transaction() as sess:
+                self.assertEqual(sess.get("tg_id"), "321")
+                self.assertTrue(sess.get("pending"))
+
+            dg.wallet.credit("123", "shrinkme", now)
+            base = {
+                "id": "cb2",
+                "from": {"id": 123, "first_name": "Test", "username": "tester"},
+                "message": {"message_id": 11, "chat": {"id": 9}},
+            }
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="buy:6h")}, headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Key purchased", edit["text"])
+            self.assertIn("<code>DARK-", edit["text"])
+            self.assertEqual(dg.wallet.balance("123"), 0)
+
+            calls.clear()
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="buy:24h")}, headers=headers)
+            answers = [p for m, p in calls if m == "answerCallbackQuery"]
+            self.assertTrue(any("Not enough DGC" in (a.get("text") or "") for a in answers))
+        finally:
+            telegram_bot.tg_api = original
+
+    def test_task_return_credits_and_redirects_to_bot(self):
+        original = telegram_bot.tg_api
+        calls = []
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            return {"ok": True}
+
+        telegram_bot.tg_api = fake_api
+        try:
+            now = dg.now_ts()
+            token = dg.wallet.make_link("555", now, "link-secret", ttl=600)
+            response = self.c.get("/tg/task/" + token)
+            self.assertEqual(response.status_code, 302)
+            returned = self.c.get("/g/testgate", headers={
+                "Referer": "https://shrinki.cc/x",
+                "CF-Connecting-IP": "1.2.3.4",
+            })
+            self.assertEqual(returned.status_code, 302)
+            self.assertEqual(returned.headers["Location"], dg.TELEGRAM_BOT_URL)
+            self.assertEqual(dg.wallet.balance("555"), 1)
+            sent = [p for m, p in calls if m == "sendMessage"]
+            self.assertTrue(sent and "Task complete" in sent[-1]["text"])
         finally:
             telegram_bot.tg_api = original
 

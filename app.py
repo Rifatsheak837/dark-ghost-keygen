@@ -97,6 +97,7 @@ SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9b
 SHRINKME_LINK = (os.environ.get("SHRINKME_LINK") or "https://shrinki.cc/darkghost").strip()
 VPLINK_LINK = (os.environ.get("VPLINK_LINK") or "https://vplink.in/oQAVic").strip()
 BUY_TELEGRAM = (os.environ.get("BUY_TELEGRAM") or "https://t.me/dark_leader65").strip()
+TELEGRAM_BOT_URL = (os.environ.get("TELEGRAM_BOT_URL") or "https://t.me/Dark_Ghost_Key_bot").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
 TURNSTILE_SECRET_KEY = (os.environ.get("CF_TURNSTILE_SECRET") or "").strip()
 # Tokens are bound to this action, so a token minted for anything else is
@@ -713,6 +714,35 @@ def issue_key(ip, device, now, ttl_seconds):
     return key, expires_at
 
 
+def tg_buy_key(tg_id, plan, now):
+    """Buy a key from the Telegram bot: spend DGC, issue the key, refund on failure."""
+    tier = KEY_TIERS.get(plan)
+    if not tier:
+        return {"ok": False, "error": "plan"}
+    if not wallet.enabled:
+        return {"ok": False, "error": "backend"}
+    hours, cost = tier
+    tg_id = str(tg_id)
+    if not wallet.spend(tg_id, cost, now, reason="buy", ref=plan):
+        return {"ok": False, "error": "balance", "balance": wallet.balance(tg_id)}
+    key, expires_at = issue_key("telegram", "tg:%s" % tg_id, now, hours * 3600)
+    if key is None:
+        wallet.refund(tg_id, cost, now, reason="refund", ref=plan)
+        return {"ok": False, "error": "backend"}
+    try:
+        store.managed_add("tg:%s" % tg_id, key, expires_at, now + MANAGED_KEY_TTL_SECONDS)
+    except Exception:  # noqa: BLE001 - the key exists; still hand it over
+        log.exception("could not record managed key")
+    return {
+        "ok": True,
+        "key": key,
+        "expires_at": expires_at,
+        "hours": hours,
+        "cost": cost,
+        "balance": wallet.balance(tg_id),
+    }
+
+
 # --------------------------------------------------------------------------- #
 # routes
 # --------------------------------------------------------------------------- #
@@ -1042,6 +1072,19 @@ def gateway(slug):
     maybe_cleanup(now)
     device = get_device()
     ip = client_ip(request)
+    tg_session = is_tg_device(device)
+    tg_id = tg_id_of(device) if tg_session else None
+
+    def end(reason=None):
+        # Telegram users land back in the bot; normal visitors back on the site.
+        if tg_session:
+            if reason:
+                try:
+                    telegram_bot.send_error(tg_id, reason)
+                except Exception:  # noqa: BLE001 - never fail the redirect
+                    log.warning("telegram error notice failed")
+            return redirect(TELEGRAM_BOT_URL)
+        return redirect("/")
 
     legit, why = return_is_legit()
     ref_host = (urllib.parse.urlparse(request.headers.get("Referer") or "").hostname or "-").lower()
@@ -1055,14 +1098,14 @@ def gateway(slug):
     if not legit:
         log.info("gateway blocked (%s) ip=%s site=%s mode=%s dest=%s sfc=%s ref=%s accept=%s ch=%s ua=%s", why, ip, site, mode, dest, sfc, ref_host, accept, ch_ua, ua)
         session["error"] = "return"
-        return redirect("/")
+        return end("return")
     log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s sfc=%s ref=%s accept=%s ch=%s ua=%s", why, ip, site, mode, dest, sfc, ref_host, accept, ch_ua, ua)
 
     cid = session.get("pending")
     row = store.challenge_get(cid) if cid else None
     if not row:
         session["error"] = "expired"
-        return redirect("/")
+        return end("expired")
 
     c_ip, c_device, c_provider, created_at, expires_at, used_at = row
 
@@ -1070,12 +1113,12 @@ def gateway(slug):
         store.challenge_delete(cid)
         session.pop("pending", None)
         session["error"] = "used"
-        return redirect("/")
+        return end("used")
     if now > expires_at:
         store.challenge_delete(cid)
         session.pop("pending", None)
         session["error"] = "expired"
-        return redirect("/")
+        return end("expired")
     if now - created_at < MIN_CONFIRM_SECONDS:
         # Back too fast: the ad step was skipped. Burn the token so waiting and
         # reloading cannot pass it later.
@@ -1083,7 +1126,7 @@ def gateway(slug):
         session.pop("pending", None)
         log.info("unconfirmed ip=%s after %ss", ip, now - created_at)
         session["error"] = "unconfirmed"
-        return redirect("/")
+        return end("unconfirmed")
 
     # A real return must map to a known provider and match the sponsor this
     # challenge was started for. A headerless return is only trusted when it
@@ -1099,7 +1142,7 @@ def gateway(slug):
             session.pop("pending", None)
             log.info("gateway blocked (headerless-provider) ip=%s provider=%s age=%ss", ip, c_provider, now - created_at)
             session["error"] = "invalid"
-            return redirect("/")
+            return end("invalid")
         provider = c_provider
     elif why == "referer-other":
         # Real browser/app referer that is not one of our four providers (for
@@ -1110,9 +1153,8 @@ def gateway(slug):
         if provider is None or provider != c_provider:
             log.info("gateway blocked (provider-mismatch) ip=%s ref=%s offered=%s", ip, ref_host, c_provider)
             session["error"] = "invalid"
-            return redirect("/")
+            return end("invalid")
 
-    tg_session = is_tg_device(device)
     if not tg_session:
         window_start, count, blocked_until = rate_snapshot(ip, now)
         if count >= DAILY_LIMIT:
@@ -1121,14 +1163,14 @@ def gateway(slug):
             store.challenge_delete(cid)
             session.pop("pending", None)
             session["error"] = "limit"
-            return redirect("/")
+            return end("limit")
 
     credit_status = "ok"
     try:
         if tg_session:
             if not wallet.enabled:
                 raise RuntimeError("wallet is not configured")
-            balance, credited, credit_status = wallet.credit(tg_id_of(device), provider, now)
+            balance, credited, credit_status = wallet.credit(tg_id, provider, now)
         else:
             balance, providers, expires_at, credited = store.season_credit(
                 device, provider, now, SEASON_TTL_SECONDS
@@ -1138,7 +1180,7 @@ def gateway(slug):
     except Exception:  # noqa: BLE001 - never 500 on the money path
         log.exception("gateway credit failed ip=%s provider=%s", ip, provider)
         session["error"] = "backend"
-        return redirect("/")
+        return end("backend")
     if credited and not tg_session:
         # Only a coin that actually landed burns a daily slot. Repeating the
         # same sponsor earns nothing and must not count against the cap.
@@ -1148,6 +1190,13 @@ def gateway(slug):
         "blocked": credit_status == "blocked",
     }
     log.info("credit ip=%s provider=%s credited=%s balance=%s tg=%s", ip, provider, credited, balance, tg_session)
+    if tg_session:
+        try:
+            block_left = wallet.status(tg_id, now)["block_seconds_left"]
+            telegram_bot.notify_result(tg_id, credited, balance, block_left)
+        except Exception:  # noqa: BLE001 - never fail the redirect
+            log.warning("telegram result notice failed")
+        return redirect(TELEGRAM_BOT_URL)
     return redirect("/")
 
 
@@ -1221,15 +1270,46 @@ def tg_webhook():
         abort(403)
     update = request.get_json(silent=True) or {}
     try:
-        telegram_bot.handle_update(update, wallet, external_base())
+        telegram_bot.handle_update(update, wallet, external_base(), buy_func=tg_buy_key)
     except Exception:  # noqa: BLE001 - never fail the webhook
         log.exception("telegram update failed")
     return "ok", 200
 
 
+@app.route("/tg/task/<token>")
+def tg_task(token):
+    """Bot task entry: bind the session, create the challenge and jump straight
+    to the sponsor link. The sponsor then returns to the gateway, which credits
+    the wallet and sends the user back to the bot."""
+    now = now_ts()
+    if not wallet.enabled:
+        return redirect(TELEGRAM_BOT_URL)
+    tg_id = wallet.consume_link(token, now, telegram_bot.link_secret())
+    if not tg_id:
+        return redirect(TELEGRAM_BOT_URL)
+    session["tg_id"] = str(tg_id)
+    session.pop("d", None)
+    session.pop("pending", None)
+    session.permanent = True
+    status = wallet.status(tg_id, now)
+    if status["block_seconds_left"] > 0:
+        return redirect(TELEGRAM_BOT_URL)
+    providers_done = set(status.get("providers") or [])
+    short_url, provider = next_ad_link(providers_done, 0, now)
+    if not short_url:
+        return redirect(TELEGRAM_BOT_URL)
+    cid = secrets.token_urlsafe(32)
+    store.challenge_add(
+        cid, client_ip(request), "tg:%s" % tg_id, provider, now, now + TG_TASK_TTL_SECONDS
+    )
+    session["pending"] = cid
+    log.info("tg task start tg=%s provider=%s", tg_id, provider)
+    return redirect(short_url)
+
+
 @app.route("/tg/<token>")
 def tg_entry(token):
-    """Consume a single-use bot link and bind this session to the Telegram id."""
+    """Legacy bot link entry."""
     if not wallet.enabled:
         session["error"] = "expired"
         return redirect("/")

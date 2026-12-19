@@ -195,11 +195,18 @@ The bot is button-driven: after `/start` it shows an inline keyboard
 (**Get Key**, **Buy**, **Profile**, **Help**) whose presses arrive as
 `callback_query` updates and edit the same message in place.
 
-- `Get Key` / `/getkey` — re-checks membership, then shows the personal link
-  button. The link and its challenge expire after 15 minutes.
-- `Buy` / `/buy` — key prices (6h = 1 DGC, 12h = 2, 24h = 3) and a shop button.
+- `Get Key` / `/getkey` — re-checks membership, then shows
+  “Complete the task below within 15 minutes” with an **Open link** button
+  (`/tg/task/<token>`). That link binds the browser session, creates the
+  challenge and jumps straight to the sponsor. After the sponsor, the gateway
+  credits the wallet, messages the user in Telegram and redirects the browser
+  back to the bot — the website UI is not shown.
+- `Buy` / `/buy` — three callback buttons (6 Hours - 1 DGC, 12 Hours - 2 DGC,
+  24 Hours - 3 DGC). Tapping one spends DGC and issues the key directly in the
+  chat (code block + expiry + balance); no website visit.
 - `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total.
 - `Help` / `/help` — compact command list.
+- Start text is the friendly emoji welcome; all other messages stay concise.
 - Not joined: the join message has inline channel buttons plus
   **I've joined — Continue** (`check` callback), which re-checks membership and
   opens the menu.
@@ -228,6 +235,15 @@ changes run under one process lock and are written in one multi-path update.
 The service runs a single worker; move this to Postgres before scaling out.
 R2 is not used for the live balance — it is a good place for nightly ledger
 exports.
+
+### Sponsor links
+
+The three sponsor short links (`SHRINKME_LINK`, `VPLINK_LINK`, `SHRTFLY_LINK`)
+must point to the gateway long URL
+`https://dark-ghost-keygen.onrender.com/g/<GATE_SLUG>`. The gateway verifies the
+challenge in the user's session, credits DGC and redirects to
+`https://t.me/Dark_Ghost_Key_bot`. Pointing a short link straight at the bot
+would skip verification and let anyone claim coins.
 
 ### Register the webhook
 

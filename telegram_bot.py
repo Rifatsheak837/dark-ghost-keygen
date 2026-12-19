@@ -2,9 +2,10 @@
 
 Button-driven: after /start the bot shows inline buttons (Get Key, Buy, Profile,
 Help) whose presses arrive as ``callback_query`` updates. The bot checks channel
-membership, hands the user a signed single-use 15-minute link to the keygen site
-and shows the permanent DGC wallet. Coins are credited only by the site after a
-verified sponsor completion; four completions trigger a 12-hour rest.
+membership, hands the user a signed single-use 15-minute task link that opens
+the sponsor directly, and lets the user buy keys with DGC without visiting the
+site. Coins are credited only by the site gateway after a verified sponsor
+completion; four completions trigger a 12-hour rest.
 
 Environment (all server-side, never logged):
   TELEGRAM_BOT_TOKEN        bot token from @BotFather
@@ -38,9 +39,9 @@ DEFAULT_CHANNELS = [
 ]
 
 KEY_PRICES = [
-    ("6 hours", 1),
-    ("12 hours", 2),
-    ("24 hours", 3),
+    ("6 Hours", "6h", 1),
+    ("12 Hours", "12h", 2),
+    ("24 Hours", "24h", 3),
 ]
 
 
@@ -135,11 +136,12 @@ def back_keyboard():
 
 
 def task_keyboard(url):
-    return keyboard([[btn_url("Open GetKey", url)], [btn_cb("Back", "menu")]])
+    return keyboard([[btn_url("Open link", url)], [btn_cb("Back", "menu")]])
 
 
-def shop_keyboard(url):
-    rows = [[btn_url("Open shop", url)]] if url else []
+def buy_keyboard():
+    rows = [[btn_cb("%s - %d DGC" % (label, cost), "buy:%s" % plan)]
+            for label, plan, cost in KEY_PRICES]
     rows.append([btn_cb("Back", "menu")])
     return keyboard(rows)
 
@@ -147,24 +149,28 @@ def shop_keyboard(url):
 # --------------------------------------------------------------------------- #
 # Telegram API helpers
 # --------------------------------------------------------------------------- #
-def send_message(chat_id, text, keyboard_markup=None):
+def send_message(chat_id, text, keyboard_markup=None, parse_mode=None):
     payload = {
         "chat_id": chat_id,
         "text": text,
         "disable_web_page_preview": True,
     }
+    if parse_mode:
+        payload["parse_mode"] = parse_mode
     if keyboard_markup:
         payload["reply_markup"] = keyboard_markup
     return tg_api("sendMessage", payload)
 
 
-def edit_message(chat_id, message_id, text, keyboard_markup=None):
+def edit_message(chat_id, message_id, text, keyboard_markup=None, parse_mode=None):
     payload = {
         "chat_id": chat_id,
         "message_id": message_id,
         "text": text,
         "disable_web_page_preview": True,
     }
+    if parse_mode:
+        payload["parse_mode"] = parse_mode
     if keyboard_markup:
         payload["reply_markup"] = keyboard_markup
     return tg_api("editMessageText", payload)
@@ -178,14 +184,14 @@ def answer_callback(callback_id, text=None, show_alert=False):
     return tg_api("answerCallbackQuery", payload)
 
 
-def _show(chat_id, message_id, text, keyboard_markup=None):
+def _show(chat_id, message_id, text, keyboard_markup=None, parse_mode=None):
     """Edit the message in place; fall back to a new message if needed."""
     if message_id:
-        result = edit_message(chat_id, message_id, text, keyboard_markup)
+        result = edit_message(chat_id, message_id, text, keyboard_markup, parse_mode)
         description = (result.get("description") or "").lower()
         if result.get("ok") or "not modified" in description:
             return result
-    return send_message(chat_id, text, keyboard_markup)
+    return send_message(chat_id, text, keyboard_markup, parse_mode)
 
 
 # --------------------------------------------------------------------------- #
@@ -229,17 +235,18 @@ def join_text():
 
 def welcome_text():
     return (
-        "Dark Ghost GetKey\n\n"
-        "Earn DG Coins by completing sponsor tasks and spend them on keys.\n"
-        "Your coins are saved to your account."
+        "👻 DARK GHOST GETKEY 🔑\n\n"
+        "🪙 Earn DG Coins by completing sponsor tasks and use them to get keys!\n\n"
+        "💾 Your coins are automatically saved to your account.\n\n"
+        "🔥 Earn, save & redeem! 😋👍🏻"
     )
 
 
 def help_text():
     return (
         "Help\n\n"
-        "Get Key — personal 15-minute task link\n"
-        "Buy — key prices\n"
+        "Get Key — 15-minute task link\n"
+        "Buy — buy a key with DGC\n"
         "Profile — balance and tasks\n\n"
         "Rules: each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
     )
@@ -247,10 +254,16 @@ def help_text():
 
 def task_text():
     return (
-        "Task link ready.\n"
-        "Valid for %d minutes, single use.\n"
+        "Complete the task below within %d minutes.\n\n"
         "Each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
     ) % (link_ttl() // 60)
+
+
+def buy_text(status):
+    lines = ["Choose a key to buy:"]
+    if status is not None:
+        lines += ["", "Wallet: %d DGC" % status["balance"]]
+    return "\n".join(lines)
 
 
 def _fmt_left(seconds):
@@ -291,14 +304,52 @@ def _profile_text(status, sender):
     return "\n".join(lines)
 
 
-def _buy_text(status):
-    lines = ["Key prices", ""]
-    for label, cost in KEY_PRICES:
-        lines.append("%s — %d DGC" % (label, cost))
-    if status is not None:
-        lines.append("")
-        lines.append("Wallet: %d DGC" % status["balance"])
-    return "\n".join(lines)
+def _key_bought_text(result):
+    hours = int(result.get("hours") or 0)
+    expires = time.strftime("%d %b %Y, %H:%M UTC", time.gmtime(int(result.get("expires_at") or 0)))
+    return (
+        "Key purchased\n\n"
+        "<code>%s</code>\n"
+        "Valid for %d hours\n"
+        "Expires: %s\n"
+        "Balance: %d DGC"
+    ) % (result.get("key"), hours, expires, int(result.get("balance") or 0))
+
+
+def _bought_keyboard():
+    return keyboard([
+        [btn_cb("Buy another", "buy")],
+        [btn_cb("Back", "menu")],
+    ])
+
+
+_ERROR_TEXT = {
+    "return": "Task could not be verified. Start again from the bot.",
+    "expired": "This task link has expired. Tap Get Key for a new one.",
+    "used": "This task link was already used. Tap Get Key for a new one.",
+    "unconfirmed": "The task was completed too quickly. Please try again.",
+    "invalid": "Task could not be verified. Start again from the bot.",
+    "limit": "Task limit reached. Try again later.",
+    "backend": "Service is temporarily unavailable. Coins were not changed.",
+}
+
+
+def notify_result(chat_id, credited, balance, blocked_seconds=0):
+    """Sent by the gateway when a Telegram user returns from a sponsor."""
+    if blocked_seconds > 0:
+        text = "Task complete.\n+1 DGC\nBalance: %d DGC\n\n%s" % (
+            balance, _block_text(blocked_seconds),
+        )
+    elif credited:
+        text = "Task complete.\n+1 DGC\nBalance: %d DGC" % balance
+    else:
+        text = "This sponsor was already credited.\nBalance: %d DGC" % balance
+    return send_message(chat_id, text, menu_keyboard())
+
+
+def send_error(chat_id, reason):
+    text = _ERROR_TEXT.get(reason, _ERROR_TEXT["invalid"])
+    return send_message(chat_id, text, menu_keyboard())
 
 
 # --------------------------------------------------------------------------- #
@@ -325,6 +376,12 @@ def make_link_url(wallet, tg_id, base_url, now, to=None):
     return url
 
 
+def make_task_url(wallet, tg_id, base_url, now):
+    """Single-use task link that jumps straight to the sponsor."""
+    token = wallet.make_link(tg_id, now, link_secret(), ttl=link_ttl())
+    return "%s/tg/task/%s" % (base_url.rstrip("/"), token)
+
+
 # --------------------------------------------------------------------------- #
 # updates
 # --------------------------------------------------------------------------- #
@@ -334,23 +391,11 @@ def _sender_fields(sender):
     return first_name, username
 
 
-def _blocked_reply(wallet, chat_id, tg_id, now, callback_id=None):
-    status = wallet.status(tg_id, now)
-    if status["block_seconds_left"] <= 0:
-        return False
-    text = _block_text(status["block_seconds_left"])
-    if callback_id:
-        answer_callback(callback_id, text, True)
-        return True
-    send_message(chat_id, text)
-    return True
-
-
-def handle_update(update, wallet, base_url, now=None):
+def handle_update(update, wallet, base_url, now=None, buy_func=None):
     """Handle one Telegram update. Never raises into the webhook."""
     now = int(now if now is not None else time.time())
     if update.get("callback_query"):
-        handle_callback(update, wallet, base_url, now)
+        handle_callback(update, wallet, base_url, now, buy_func=buy_func)
         return
     message = update.get("message") or update.get("edited_message") or {}
     if not isinstance(message, dict):
@@ -368,9 +413,10 @@ def handle_update(update, wallet, base_url, now=None):
 
     if wallet.enabled:
         wallet.touch(tg_id, first_name, username, now)
-        if _blocked_reply(wallet, chat_id, tg_id, now):
-            return
         status = wallet.status(tg_id, now)
+        if status["block_seconds_left"] > 0:
+            send_message(chat_id, _block_text(status["block_seconds_left"]))
+            return
     else:
         status = None
 
@@ -389,11 +435,10 @@ def handle_update(update, wallet, base_url, now=None):
         if not _can_make_link(tg_id, now):
             send_message(chat_id, "Too many link requests. Try again in a minute.")
             return
-        url = make_link_url(wallet, tg_id, base_url, now)
+        url = make_task_url(wallet, tg_id, base_url, now)
         send_message(chat_id, task_text(), task_keyboard(url))
     elif command == "/buy":
-        url = make_link_url(wallet, tg_id, base_url, now, to="buy") if wallet.enabled else None
-        send_message(chat_id, _buy_text(status), shop_keyboard(url))
+        send_message(chat_id, buy_text(status), buy_keyboard())
     elif command == "/profile":
         if not wallet.enabled:
             send_message(chat_id, "Wallet is unavailable. Try again later.")
@@ -406,7 +451,7 @@ def handle_update(update, wallet, base_url, now=None):
                      menu_keyboard() if wallet.enabled else None)
 
 
-def handle_callback(update, wallet, base_url, now=None):
+def handle_callback(update, wallet, base_url, now=None, buy_func=None):
     """Handle an inline-button press (callback_query)."""
     now = int(now if now is not None else time.time())
     callback = update.get("callback_query") or {}
@@ -432,8 +477,9 @@ def handle_callback(update, wallet, base_url, now=None):
     wallet.touch(tg_id, first_name, username, now)
     status = wallet.status(tg_id, now)
     if status["block_seconds_left"] > 0:
-        answer_callback(callback_id, _block_text(status["block_seconds_left"]), True)
-        _show(chat_id, message_id, _block_text(status["block_seconds_left"]), back_keyboard())
+        text = _block_text(status["block_seconds_left"])
+        answer_callback(callback_id, text, True)
+        _show(chat_id, message_id, text, back_keyboard())
         return
 
     if data == "menu":
@@ -448,12 +494,30 @@ def handle_callback(update, wallet, base_url, now=None):
             answer_callback(callback_id, "Too many link requests. Try again in a minute.", True)
             return
         answer_callback(callback_id)
-        url = make_link_url(wallet, tg_id, base_url, now)
+        url = make_task_url(wallet, tg_id, base_url, now)
         _show(chat_id, message_id, task_text(), task_keyboard(url))
     elif data == "buy":
         answer_callback(callback_id)
-        url = make_link_url(wallet, tg_id, base_url, now, to="buy")
-        _show(chat_id, message_id, _buy_text(status), shop_keyboard(url))
+        _show(chat_id, message_id, buy_text(status), buy_keyboard())
+    elif data.startswith("buy:"):
+        plan = data.split(":", 1)[1]
+        if not buy_func:
+            answer_callback(callback_id, "Purchase is unavailable right now.", True)
+            return
+        result = buy_func(tg_id, plan, now)
+        if result.get("ok"):
+            answer_callback(callback_id, "Key purchased.")
+            _show(chat_id, message_id, _key_bought_text(result), _bought_keyboard(), parse_mode="HTML")
+        elif result.get("error") == "balance":
+            answer_callback(
+                callback_id,
+                "Not enough DGC. You have %d." % int(result.get("balance") or 0),
+                True,
+            )
+        elif result.get("error") == "backend":
+            answer_callback(callback_id, "Could not create the key. Coins refunded.", True)
+        else:
+            answer_callback(callback_id, "That plan is unavailable.", True)
     elif data == "profile":
         answer_callback(callback_id)
         _show(chat_id, message_id, _profile_text(status, sender), back_keyboard())

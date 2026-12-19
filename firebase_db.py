@@ -270,6 +270,14 @@ class Firebase:
             # The game client and WebUI parse this exact format and expect UTC.
             "validity": time.strftime("%d-%m-%Y %H:%M", time.gmtime(int(expires_at))),
         }
+        try:
+            _device_count = int(float(str(self.access if self.access is not None else "").strip()))
+        except (TypeError, ValueError):
+            _device_count = 0
+        if _device_count >= 1:
+            # RTDB rules only parse 1-5/∞ from `access`; numeric counts such as
+            # 99 need the admin-only accessMax field (1..999) to take effect.
+            record["accessMax"] = max(1, min(_device_count, 999))
         self._call("PATCH", "", {
             "%s/%s" % (self.key_path, key): record,
             "%s/%s" % (self.issued_path, key): {

@@ -191,13 +191,19 @@ itself: it checks channel membership, hands the user a **single-use 15-minute
 link** to `/tg/<token>`, and the existing Turnstile + sponsor + gateway flow
 credits the Telegram wallet. Four completed sponsors trigger a 12-hour rest.
 
-- `/start` — checks the three required chats; if the user has not joined, shows
-  the join message with inline URL buttons. Joined users get the welcome text.
-- `/getkey` — re-checks membership, then sends the personal link button. The
-  link and its challenge expire after 15 minutes (`TG_TASK_TTL_SECONDS`).
-- `/buy` — key prices (6h = 1 DGC, 12h = 2, 24h = 3) and a button to the shop.
-- `/profile` — name, @username, DGC balance, tasks done this round and in total.
-- Any message during the 12-hour rest returns the remaining hours/minutes.
+The bot is button-driven: after `/start` it shows an inline keyboard
+(**Get Key**, **Buy**, **Profile**, **Help**) whose presses arrive as
+`callback_query` updates and edit the same message in place.
+
+- `Get Key` / `/getkey` — re-checks membership, then shows the personal link
+  button. The link and its challenge expire after 15 minutes.
+- `Buy` / `/buy` — key prices (6h = 1 DGC, 12h = 2, 24h = 3) and a shop button.
+- `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total.
+- `Help` / `/help` — compact command list.
+- Not joined: the join message has inline channel buttons plus
+  **I've joined — Continue** (`check` callback), which re-checks membership and
+  opens the menu.
+- Any message or button press during the 12-hour rest returns the remaining time.
 
 ### Telegram env vars
 
@@ -226,5 +232,5 @@ exports.
 ### Register the webhook
 
 ```
-https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://dark-ghost-keygen.onrender.com/tg/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>
+https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://dark-ghost-keygen.onrender.com/tg/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>&allowed_updates=["message","edited_message","callback_query"]
 ```

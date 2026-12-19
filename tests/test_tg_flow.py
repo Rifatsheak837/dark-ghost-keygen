@@ -153,6 +153,59 @@ class TelegramFlow(unittest.TestCase):
         finally:
             telegram_bot.tg_api = original
 
+    def test_callback_buttons(self):
+        original = telegram_bot.tg_api
+        calls = []
+        state = {"member": True}
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            if method == "getChatMember":
+                return {"ok": True, "result": {"status": "member" if state["member"] else "left"}}
+            return {"ok": True, "result": {"message_id": 10}}
+
+        telegram_bot.tg_api = fake_api
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"}
+        base = {
+            "id": "cb1",
+            "from": {"id": 123, "first_name": "Test", "username": "tester"},
+            "message": {"message_id": 10, "chat": {"id": 9}},
+        }
+        try:
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="menu")}, headers=headers)
+            self.assertEqual(calls[0][0], "answerCallbackQuery")
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Dark Ghost GetKey", edit["text"])
+            self.assertEqual(edit["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "key")
+
+            calls.clear()
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="key")}, headers=headers)
+            self.assertEqual(sum(1 for m, _ in calls if m == "getChatMember"), 3)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("/tg/", edit["reply_markup"]["inline_keyboard"][0][0]["url"])
+            self.assertIn("Valid for 15 minutes", edit["text"])
+
+            calls.clear()
+            state["member"] = False
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="check")}, headers=headers)
+            self.assertTrue(any(m == "answerCallbackQuery" and p.get("show_alert") for m, p in calls))
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Join all three official channels", edit["text"])
+
+            calls.clear()
+            state["member"] = True
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="check")}, headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertEqual(edit["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "key")
+
+            calls.clear()
+            dg.wallet._patch({"accounts/123/blocked_until": dg.now_ts() + 3600})
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="profile")}, headers=headers)
+            answers = [p for m, p in calls if m == "answerCallbackQuery"]
+            self.assertTrue(answers and "Try again in" in answers[-1]["text"])
+        finally:
+            telegram_bot.tg_api = original
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -416,6 +416,15 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         return
     tg_id = str(int(tg_id))
     command = text.split()[0].split("@")[0].lower()
+    known_commands = ("/start", "/getkey", "/buy", "/profile", "/help")
+    if command not in known_commands:
+        # Anything that is not a known command is ignored (no reply, no API
+        # call). A burst of random messages puts the user in a 30-minute rest.
+        if wallet.enabled:
+            wallet.bump_abuse(tg_id, now)
+        return
+    if wallet.enabled and wallet.abuse_blocked(tg_id, now):
+        return
     first_name, username = _sender_fields(sender)
 
     if wallet.enabled:
@@ -453,9 +462,6 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         send_message(chat_id, _profile_text(status, sender), back_keyboard())
     elif command == "/help":
         send_message(chat_id, help_text(), back_keyboard() if wallet.enabled else None)
-    else:
-        send_message(chat_id, "Unknown command. Use the buttons or /help.",
-                     menu_keyboard() if wallet.enabled else None)
 
 
 def handle_callback(update, wallet, base_url, now=None, buy_func=None):
@@ -484,6 +490,9 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
 
     if not wallet.enabled:
         answer_callback(callback_id, "Wallet is unavailable. Try again later.", True)
+        return
+    if wallet.abuse_blocked(tg_id, now):
+        answer_callback(callback_id)
         return
     wallet.touch(tg_id, first_name, username, now)
     status = wallet.status(tg_id, now)

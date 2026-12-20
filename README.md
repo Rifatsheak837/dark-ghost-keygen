@@ -211,6 +211,10 @@ The bot is button-driven: after `/start` it shows an inline keyboard
   **I've joined — Continue** (`check` callback), which re-checks membership and
   opens the menu.
 - Any message or button press during the 12-hour rest returns the remaining time.
+- Unknown text messages are ignored completely (no reply, no API call). Five
+  random non-command messages within 10 minutes put the user in a 30-minute
+  silent rest (`wallet.py` `bump_abuse`); commands and buttons are ignored until
+  it ends.
 
 ### Telegram env vars
 

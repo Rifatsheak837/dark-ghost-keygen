@@ -154,6 +154,42 @@ class Wallet:
                 "accounts/%s/updated_at" % tg_id: int(now),
             })
 
+    # anti-harassment: random non-command messages are ignored and blocked
+    def bump_abuse(self, tg_id, now, limit=5, window_seconds=600, block_seconds=1800):
+        """Count one random message. Returns True when the user becomes blocked."""
+        if not self.enabled:
+            return False
+        now = int(now)
+        with self._lock:
+            record = self._get("abuse/%s" % tg_id) or {}
+            if not isinstance(record, dict):
+                record = {}
+            if int(record.get("blocked_until") or 0) > now:
+                return True
+            start = int(record.get("window_start") or 0)
+            count = int(record.get("count") or 0)
+            if not start or now - start >= window_seconds:
+                start, count = now, 0
+            count += 1
+            blocked_until = now + int(block_seconds) if count >= limit else 0
+            self._patch({
+                "abuse/%s" % tg_id: {
+                    "window_start": start,
+                    "count": 0 if blocked_until else count,
+                    "blocked_until": blocked_until,
+                    "updated_at": now,
+                },
+            })
+            return bool(blocked_until)
+
+    def abuse_blocked(self, tg_id, now):
+        if not self.enabled:
+            return False
+        record = self._get("abuse/%s" % tg_id) or {}
+        if not isinstance(record, dict):
+            return False
+        return int(record.get("blocked_until") or 0) > int(now)
+
     def spend(self, tg_id, cost, now, reason="buy", ref=""):
         if not self.enabled:
             raise RuntimeError("wallet is not configured")

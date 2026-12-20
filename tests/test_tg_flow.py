@@ -308,6 +308,42 @@ class TelegramFlow(unittest.TestCase):
         finally:
             telegram_bot.tg_api = original
 
+    def test_random_messages_ignored_and_abuse_block(self):
+        original = telegram_bot.tg_api
+        calls = []
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            if method == "getChatMember":
+                return {"ok": True, "result": {"status": "member"}}
+            return {"ok": True}
+
+        telegram_bot.tg_api = fake_api
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"}
+
+        def msg(text, update_id):
+            return {
+                "update_id": update_id,
+                "message": {
+                    "message_id": update_id,
+                    "chat": {"id": 123, "type": "private"},
+                    "from": {"id": 123, "first_name": "Test"},
+                    "text": text,
+                },
+            }
+
+        try:
+            for i in range(4):
+                self.c.post("/tg/webhook", json=msg("random spam %d" % i, i + 1), headers=headers)
+            self.assertEqual(calls, [])
+            self.c.post("/tg/webhook", json=msg("random spam 5", 6), headers=headers)
+            self.assertEqual(calls, [])
+            self.assertTrue(dg.wallet.abuse_blocked("123", dg.now_ts()))
+            self.c.post("/tg/webhook", json=msg("/getkey", 7), headers=headers)
+            self.assertEqual(calls, [])
+        finally:
+            telegram_bot.tg_api = original
+
 
 if __name__ == "__main__":
     unittest.main()

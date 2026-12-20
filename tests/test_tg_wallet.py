@@ -100,6 +100,14 @@ class WalletTests(unittest.TestCase):
         self.assertEqual(self.wallet.prune_links(100 + 3600 + 2), 1)
         self.assertFalse(self.wallet._get("links"))
 
+    def test_abuse_block_after_five_messages(self):
+        for i in range(4):
+            self.assertFalse(self.wallet.bump_abuse("9", 1000 + i))
+        self.assertTrue(self.wallet.bump_abuse("9", 1005))
+        self.assertTrue(self.wallet.abuse_blocked("9", 1006))
+        self.assertFalse(self.wallet.abuse_blocked("9", 1005 + 1800 + 1))
+        self.assertFalse(self.wallet.bump_abuse("9", 1005 + 1800 + 2))
+
 
 if __name__ == "__main__":
     unittest.main()

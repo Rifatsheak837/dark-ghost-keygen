@@ -1,0 +1,13 @@
+name: keep-alive-reaction
+
+on:
+  schedule:
+    - cron: "3-58/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the reaction bot
+        run: curl -fsS --max-time 90 https://telegram-reaction-bot-hpjx.onrender.com/health || true

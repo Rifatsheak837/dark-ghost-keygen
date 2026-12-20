@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}{{ brand }}{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5">
+</head>
+<body class="{% if user %}app{% else %}guest{% endif %}">
+
+{% if user %}
+<aside class="side" id="side">
+  <div class="brand">
+    <img src="{{ url_for('static', filename='logo.jpg') }}" alt="">
+    <div>
+      <strong>Darkghost</strong>
+      <span>Admin</span>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if request.endpoint == 'dashboard' }}">Dashboard</a>
+    <a href="{{ url_for('keys') }}" class="{{ 'on' if request.endpoint == 'keys' }}">All keys</a>
+    <a href="{{ url_for('new_key') }}" class="{{ 'on' if request.endpoint == 'new_key' }}">New key</a>
+    <a href="{{ url_for('records') }}" class="{{ 'on' if request.endpoint == 'records' }}">Records</a>
+    {% if user.role == 'admin' %}
+    <span class="nav-sep">Owner</span>
+    <a href="{{ url_for('resellers') }}" class="{{ 'on' if request.endpoint == 'resellers' }}">Resellers</a>
+    <a href="{{ url_for('activity') }}" class="{{ 'on' if request.endpoint == 'activity' }}">Activity</a>
+    {% endif %}
+  </nav>
+  <div class="side-foot">
+    <div class="who">
+      <span class="avatar">{{ user.name[0]|upper }}</span>
+      <div>
+        <strong>{{ user.name }}</strong>
+        <span>{{ 'Owner' if user.role == 'admin' else 'Reseller' }}</span>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn ghost sm" type="submit">Sign out</button>
+    </form>
+  </div>
+</aside>
+<header class="topbar">
+  <button class="burger" type="button" id="burger" aria-label="Menu">☰</button>
+  <strong>{{ brand }}</strong>
+</header>
+{% endif %}
+
+<main class="main">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-wrap">
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block body %}{% endblock %}
+</main>
+
+<script src="{{ url_for('static', filename='app.js') }}?v=5"></script>
+</body>
+</html>

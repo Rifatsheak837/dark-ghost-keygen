@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · {{ brand }}{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Welcome, {{ user.name }}</h1>
+    <p class="sub">{% if user.role == 'admin' %}Owner console — unlimited credit.{% else %}Everything you sell, in one place.{% endif %}</p>
+  </div>
+  <a class="btn primary" href="{{ url_for('new_key') }}">+ Create key</a>
+</div>
+
+<section class="grid stats">
+  <div class="card stat accent">
+    <span class="label">Your balance</span>
+    {% if unlimited %}
+    <strong class="big">Unlimited</strong>
+    <span class="muted">Owner account — keys are free</span>
+    {% else %}
+    <strong class="big">{{ balance|money }}</strong>
+    <span class="muted">Daily reward {{ reward_amount|money }} every 24h</span>
+    {% endif %}
+  </div>
+
+  {% if unlimited %}
+  <div class="card stat">
+    <span class="label">Resellers</span>
+    <strong class="big">{{ reseller_count }}</strong>
+    <a class="link small" href="{{ url_for('resellers') }}">Manage resellers →</a>
+  </div>
+  {% else %}
+  <div class="card stat">
+    <span class="label">Next reward</span>
+    <strong class="big" data-countdown="{{ next_reward }}">—</strong>
+    <span class="muted">Auto-added on your next sign-in after 24h</span>
+  </div>
+  {% endif %}
+
+  <div class="card stat">
+    <span class="label">My active keys</span>
+    <strong class="big">{{ active_count }}</strong>
+    <span class="muted">{{ mine|length }} created in total</span>
+  </div>
+  <div class="card stat">
+    <span class="label">All keys</span>
+    <strong class="big">{{ rows|length }}</strong>
+    <span class="muted">Across every reseller</span>
+  </div>
+</section>
+
+{% if user.role == 'admin' %}
+<section class="grid owner-links">
+  <a class="card quick" href="{{ url_for('resellers') }}">
+    <strong>Resellers</strong>
+    <span>Add accounts, credit, ban or reset a password.</span>
+  </a>
+  <a class="card quick" href="{{ url_for('activity') }}">
+    <strong>Activity</strong>
+    <span>Who created which key, when, and what was deleted.</span>
+  </a>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Recent activity</h2>
+    <a class="link" href="{{ url_for('records') }}">All records →</a>
+  </div>
+  {% if records %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Key</th><th>Reseller</th><th>Status</th><th>Cost</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td class="mono">{{ r.key }}</td>
+          <td>{{ r.reseller or '—' }}</td>
+          <td><span class="badge {{ r.status }}">{{ r.status }}</span></td>
+          <td>{{ r.cost|money }}</td>
+          <td>{{ r.created_at|dt }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No keys created yet.</p>
+  {% endif %}
+</section>
+
+<p class="footnote">
+  Data store: <strong>{{ store_name }}</strong> · Firebase:
+  <strong>{{ 'connected' if firebase_ok else 'unavailable' }}</strong> ·
+  Reseller keys: <strong>1 device</strong> · Owner keys: <strong>any device count</strong>
+</p>
+{% endblock %}

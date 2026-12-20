@@ -389,7 +389,7 @@ def get_device():
     wallet, the challenges and the keys all use the same identity.
     """
     tg_id = session.get("tg_id")
-    if tg_id:
+    if tg_id and request.path.startswith("/g/"):
         return "tg:%s" % tg_id
     device = session.get("d")
     if not device:
@@ -665,9 +665,6 @@ def season_payload(device, now):
     chip shows it as saved.
     """
     tag = season_tag(device)
-    if is_tg_device(device):
-        balance = wallet.balance(tg_id_of(device)) if wallet.enabled else 0
-        return {"balance": balance, "left": 0, "tag": tag, "persistent": True}
     season = store.season_get(device, now)
     if not season:
         return {"balance": 0, "left": 0, "tag": tag}
@@ -909,22 +906,13 @@ def api_buy():
         return jsonify({"ok": False, "error": "season"}), 403
 
     hours, cost = tier
-    tg_id = tg_id_of(device)
-    if tg_id:
-        if not wallet.enabled:
-            return jsonify({"ok": False, "error": "backend"}), 503
-        if not wallet.spend(tg_id, cost, now, reason="buy", ref=plan):
-            return jsonify({"ok": False, "error": "balance"}), 409
-    elif not store.season_spend(device, cost, now):
+    if not store.season_spend(device, cost, now):
         return jsonify({"ok": False, "error": "balance"}), 409
 
     key, expires_at = issue_key(ip, device, now, hours * 3600)
     if key is None:
         # The spend already happened; give the coins back and report failure.
-        if tg_id:
-            wallet.refund(tg_id, cost, now, reason="refund", ref=plan)
-        else:
-            store.season_refund(device, cost, now)
+        store.season_refund(device, cost, now)
         return jsonify({"ok": False, "error": "backend"}), 503
 
     display_until = now + MANAGED_KEY_TTL_SECONDS
@@ -932,8 +920,6 @@ def api_buy():
         # Key by device so the "Your keys" display window is independent of the
         # season's own expiry.
         store.managed_add(device, key, expires_at, display_until)
-        if tg_id:
-            wallet.add_key(tg_id, key, plan, hours, now, expires_at)
     except Exception:  # noqa: BLE001 - the key exists; still hand it over
         log.exception("could not record managed key")
     return jsonify({
@@ -1001,33 +987,18 @@ def api_start():
         return jsonify({"ok": False, "error": "cooldown", "retry_after": 300}), 429
     store.click_set(ip, c_start, c_count, 0)
 
-    if is_tg_device(device):
-        # Telegram users have their own 4-task / 12-hour window, so the daily
-        # per-IP key limit would block them unfairly on shared connections.
-        if not wallet.enabled:
-            return jsonify({"ok": False, "error": "not_configured"}), 503
-        tg_status = wallet.status(tg_id_of(device), now)
-        if tg_status["block_seconds_left"] > 0:
-            return jsonify({
-                "ok": False,
-                "error": "blocked",
-                "retry_after": tg_status["block_seconds_left"],
-            }), 429
-        providers_done = set(tg_status.get("providers") or [])
-        challenge_ttl = TG_TASK_TTL_SECONDS
-    else:
-        window_start, count, blocked_until = rate_snapshot(ip, now)
+    window_start, count, blocked_until = rate_snapshot(ip, now)
 
-        if blocked_until > now:
-            return jsonify({"ok": False, "error": "blocked", "retry_after": blocked_until - now}), 429
-        if count >= DAILY_LIMIT:
-            blocked_until = now + BLOCK_SECONDS
-            store.rate_set(ip, window_start, count, blocked_until)
-            log.info("blocked ip=%s after %s keys", ip, count)
-            return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
-        season = store.season_get(device, now)
-        providers_done = set(season[1]) if season else set()
-        challenge_ttl = CHALLENGE_TTL_SECONDS
+    if blocked_until > now:
+        return jsonify({"ok": False, "error": "blocked", "retry_after": blocked_until - now}), 429
+    if count >= DAILY_LIMIT:
+        blocked_until = now + BLOCK_SECONDS
+        store.rate_set(ip, window_start, count, blocked_until)
+        log.info("blocked ip=%s after %s keys", ip, count)
+        return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
+    season = store.season_get(device, now)
+    providers_done = set(season[1]) if season else set()
+    challenge_ttl = CHALLENGE_TTL_SECONDS
 
     if not ads_ready() or not GATE_SLUG:
         return jsonify({"ok": False, "error": "not_configured"}), 503
@@ -1341,6 +1312,24 @@ def stats():
     out["daily_limit"] = DAILY_LIMIT
     out["key_tiers"] = {plan: hours for plan, (hours, _cost) in KEY_TIERS.items()}
     return jsonify(out)
+
+
+# --------------------------------------------------------------------------- #
+# Admin panel mounted under the unlisted prefix
+#   https://<host>/Dark/Ghost/Admin/Panel/
+# Same service, same Firebase, same deploy: one server for the site, the bot,
+# the channel reactions and the reseller console.
+# --------------------------------------------------------------------------- #
+try:
+    from werkzeug.middleware.dispatcher import DispatcherMiddleware
+
+    from admin_panel.app import app as admin_app
+
+    app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {
+        "/Dark/Ghost/Admin/Panel": admin_app,
+    })
+except Exception:  # noqa: BLE001 - never stop the main site if admin fails
+    log.exception("could not mount the admin panel")
 
 
 if __name__ == "__main__":

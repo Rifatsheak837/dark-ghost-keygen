@@ -357,6 +357,7 @@ def _refer_keyboard(code):
     )
     return keyboard([
         [btn_url("Share link", share)],
+        [btn_cb("Reset link", "refer_reset")],
         [btn_cb("Back", "menu")],
     ])
 
@@ -669,6 +670,15 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         _show(chat_id, message_id, _mykeys_text(keys, now), back_keyboard())
     elif data == "refer":
         answer_callback(callback_id)
+        info = wallet.referral_info(tg_id)
+        _show(chat_id, message_id, _refer_text(info), _refer_keyboard(info["code"]))
+    elif data == "refer_reset":
+        try:
+            wallet.rotate_ref_code(tg_id, now)
+        except Exception:  # noqa: BLE001
+            answer_callback(callback_id, "Could not reset the link. Try again later.", True)
+            return
+        answer_callback(callback_id, "New link created. The old link no longer works.")
         info = wallet.referral_info(tg_id)
         _show(chat_id, message_id, _refer_text(info), _refer_keyboard(info["code"]))
     elif data == "profile":

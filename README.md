@@ -282,3 +282,28 @@ runs on three background worker threads.
 - `BOTS_JSON` is the same list format the old service used.
 - The separate `telegram-reaction-bot` Render service is no longer needed once
   the bots' webhooks point here.
+
+## Combined service: website + bot + reactions + admin panel
+
+One Render service (this repo) now hosts everything:
+
+- `/` — the public key website (still active, normal 15-minute season coins).
+- `/tg/...` — the Telegram bot webhook, task links and the sponsor gateway.
+- `/react/...` — the five channel-reaction bots (`BOTS_JSON`).
+- `/Dark/Ghost/Admin/Panel/` — the reseller console (former darkghost-admin):
+  login, dashboard, all keys, new key, records, resellers, activity.
+
+The admin panel is mounted with `DispatcherMiddleware` in `app.py`; its code
+lives in `admin_panel/` and it keeps its own session cookie
+(`dg_admin_session`, path `/Dark/Ghost/Admin/Panel`). It needs two extra env
+vars on this service:
+
+| Variable | Purpose |
+| --- | --- |
+| `ADMIN_SECRET_KEY` | admin session signing key (falls back to `SECRET_KEY`) |
+| `RESELLERS_JSON` | owner/reseller accounts for the admin panel |
+
+The bot wallet and the website coins are separate: the website always uses the
+15-minute device season (`season_payload` never reads the bot wallet), and
+`/api/buy` only spends season coins. Only the sponsor return `/g/<slug>` reads
+the Telegram identity (to credit the bot wallet after a `/tg/task` link).

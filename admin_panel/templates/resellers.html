@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Resellers · {{ brand }}{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Resellers</h1>
+    <p class="sub">Add accounts with an end date, adjust credit, ban, reset or delete. {{ rows|length }} reseller(s).</p>
+  </div>
+</div>
+
+<section class="card add-card">
+  <h2>Add a reseller</h2>
+  <form class="add-form" method="post" action="{{ url_for('reseller_add') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="field compact">
+      <span>Username</span>
+      <input name="username" placeholder="seller1" autocomplete="off" required>
+    </label>
+    <label class="field compact">
+      <span>Display name</span>
+      <input name="name" placeholder="Seller One" autocomplete="off">
+    </label>
+    <label class="field compact">
+      <span>Password</span>
+      <input name="password" type="text" placeholder="min 6 characters" autocomplete="off" required>
+    </label>
+    <label class="field compact">
+      <span>Starting balance</span>
+      <input name="balance" type="number" min="0" step="1" value="{{ default_balance|int }}" required>
+    </label>
+    <label class="field compact">
+      <span>Account valid for</span>
+      <select name="duration" id="duration" class="input">
+        <option value="7">7 days</option>
+        <option value="30">30 days</option>
+        <option value="90">90 days</option>
+        <option value="365">1 year</option>
+        <option value="custom">Custom days…</option>
+        <option value="never">Never expires</option>
+      </select>
+    </label>
+    <label class="field compact" id="custom-days-wrap" hidden>
+      <span>Custom days</span>
+      <input name="custom_days" id="custom-days" type="number" min="1" max="3650" step="1" value="14">
+    </label>
+    <button class="btn primary" type="submit">Add reseller</button>
+  </form>
+  <p class="muted small">Display names must be unique. When the account ends, its login and balance are removed from the database automatically. Keys it created stay unless you delete them. A “legacy” card is an old balance-only record: add the same username again or reset its password to turn it into a working login.</p>
+</section>
+
+{% if rows %}
+<section class="res-grid">
+  {% for r in rows %}
+  <article class="card res-card">
+    <header class="res-head">
+      <span class="avatar">{{ r.name[0]|upper }}</span>
+      <div class="res-id">
+        <strong>{{ r.name }}</strong>
+        <span>@{{ r.username }}</span>
+      </div>
+      {% if r.banned %}
+      <span class="badge deleted">banned</span>
+      {% elif r.legacy %}
+      <span class="badge inactive">legacy</span>
+      {% elif r.expired %}
+      <span class="badge expired">expired</span>
+      {% else %}
+      <span class="badge active">active</span>
+      {% endif %}
+    </header>
+
+    <div class="res-balance">
+      <span class="label">Balance</span>
+      <strong>{{ r.balance|money }}</strong>
+    </div>
+
+    <div class="res-stats">
+      <div><span class="label">Keys made</span><strong>{{ r.keys_total }}</strong></div>
+      <div><span class="label">Active</span><strong>{{ r.keys_active }}</strong></div>
+      <div><span class="label">Spent</span><strong>{{ r.spent|money }}</strong></div>
+    </div>
+
+    <p class="muted small">
+      {% if r.expires_at %}
+        Account ends {{ r.expires_at|dt }} <span class="badge {{ 'expired' if r.expired else 'inactive' }}">{{ r.expires_at|ago }}</span>
+      {% else %}
+        No expiry
+      {% endif %}
+      · Added {{ r.created_at|dt }}{% if r.created_by %} by {{ r.created_by }}{% endif %}
+    </p>
+
+    <a class="link small" href="{{ url_for('keys', reseller=r.name) }}">View their keys →</a>
+
+    <form class="credit-form" method="post" action="{{ url_for('reseller_credit', username=r.username) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input class="input amount" name="amount" type="number" min="1" step="1" placeholder="₹ amount" required>
+      <button class="btn sm" type="submit" name="direction" value="add">+ Add</button>
+      <button class="btn sm danger" type="submit" name="direction" value="remove">− Remove</button>
+    </form>
+
+    <div class="res-actions">
+      <form method="post" action="{{ url_for('reseller_ban', username=r.username) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn sm" type="submit">{{ 'Unban' if r.banned else 'Ban' }}</button>
+      </form>
+      <details class="reset">
+        <summary class="btn sm ghost">Reset password</summary>
+        <form method="post" action="{{ url_for('reseller_password', username=r.username) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input class="input" name="password" type="text" placeholder="new password" required>
+          <button class="btn sm primary" type="submit">Save</button>
+        </form>
+      </details>
+      <details class="reset">
+        <summary class="btn sm danger">Delete</summary>
+        <form method="post" action="{{ url_for('reseller_delete', username=r.username) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <label class="check"><input type="checkbox" name="purge"> Also delete their keys and records</label>
+          <button class="btn sm danger" type="submit">Delete reseller</button>
+        </form>
+      </details>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<section class="card"><p class="empty">No resellers yet. Add the first one above.</p></section>
+{% endif %}
+{% endblock %}

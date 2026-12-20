@@ -43,8 +43,7 @@ class TelegramFlow(unittest.TestCase):
 
         make_human(self.c)
         body = self.c.get("/").get_data(as_text=True)
-        self.assertIn("data-persistent=\"1\"", body)
-        self.assertIn("Saved", body)
+        self.assertNotIn('data-persistent="1"', body)
 
         self._challenge()
         self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
@@ -53,18 +52,19 @@ class TelegramFlow(unittest.TestCase):
         # The secure per-IP daily cap is not used for Telegram users.
         self.assertIsNone(dg.store.rate_get("1.2.3.4"))
 
-    def test_buy_spends_wallet_and_issues_key(self):
+    def test_bot_buy_spends_wallet_and_issues_key(self):
         now = dg.now_ts()
         dg.wallet.credit("123", "shrinkme", now)
+        result = dg.tg_buy_key("123", "6h", now)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["key"].startswith("DARK-"))
+        self.assertEqual(dg.wallet.balance("123"), 0)
+        self.assertIsNotNone(dg.store.key_get(result["key"]))
+        # The website's shop is separate and never spends the bot wallet.
         self._session(tg_id="123", human_until=now + 600, human_ip="1.2.3.4")
         response = self.c.post("/api/buy", json={"plan": "6h"},
                                headers={"CF-Connecting-IP": "1.2.3.4"})
-        self.assertEqual(response.status_code, 200)
-        data = response.get_json()
-        self.assertTrue(data["ok"])
-        self.assertTrue(data["key"].startswith("DARK-"))
-        self.assertEqual(dg.wallet.balance("123"), 0)
-        self.assertIsNotNone(dg.store.key_get(data["key"]))
+        self.assertEqual(response.status_code, 409)
 
     def test_webhook_rejects_wrong_secret(self):
         response = self.c.post("/tg/webhook", json={},
@@ -420,6 +420,7 @@ class TelegramFlow(unittest.TestCase):
             self.assertEqual(dg.wallet.balance("100"), 0.5)
         finally:
             telegram_bot.tg_api = original
+
 
 
 if __name__ == "__main__":

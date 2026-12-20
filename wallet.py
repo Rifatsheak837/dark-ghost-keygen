@@ -315,6 +315,38 @@ class Wallet:
             "referrals": int(account.get("referrals") or 0),
         }
 
+    def rotate_ref_code(self, tg_id, now):
+        """Replace the user's referral link: the old code stops working and its
+        pending (not yet completed) referrals are dropped."""
+        if not self.enabled:
+            return ""
+        tg_id = str(tg_id)
+        with self._lock:
+            account = self._get("accounts/%s" % tg_id) or {}
+            old = account.get("ref_code") if isinstance(account, dict) else None
+            code = None
+            for _ in range(20):
+                candidate = "%012d%s" % (secrets.randbelow(10 ** 12), secrets.choice(REF_WORDS))
+                if not self._get("refcodes/%s" % candidate):
+                    code = candidate
+                    break
+            if not code:
+                raise RuntimeError("could not allocate a referral code")
+            updates = {
+                "accounts/%s/ref_code" % tg_id: code,
+                "refcodes/%s" % code: tg_id,
+            }
+            if old:
+                updates["refcodes/%s" % old] = None
+                pending = self._get("pending") or {}
+                if isinstance(pending, dict):
+                    for uid, rec in pending.items():
+                        if (isinstance(rec, dict) and str(rec.get("referrer")) == tg_id
+                                and rec.get("code") == old):
+                            updates["pending/%s" % uid] = None
+            self._patch(updates)
+            return code
+
     # anti-harassment: random non-command messages are ignored and blocked
     def bump_abuse(self, tg_id, now, limit=5, window_seconds=600, block_seconds=1800):
         """Count one random message. Returns True when the user becomes blocked."""

@@ -183,6 +183,16 @@ class WalletTests(unittest.TestCase):
                      if row.get("reason") == "referral"]
         self.assertEqual(len(history_a), 1)
 
+    def test_rotate_referral_code_drops_old_pending(self):
+        code = self.wallet.ensure_ref_code("100")
+        self.assertTrue(self.wallet.attach_referral("200", code, 1000))
+        self.assertIsNotNone(self.wallet._get("pending/200"))
+        new_code = self.wallet.rotate_ref_code("100", 1005)
+        self.assertNotEqual(code, new_code)
+        self.assertIsNone(self.wallet._get("refcodes/%s" % code))
+        self.assertIsNone(self.wallet._get("pending/200"))
+        self.assertFalse(self.wallet.attach_referral("300", code, 1010))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Activity · {{ brand }}{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Activity</h1>
+    <p class="sub">Who created which key, when, and what was removed.</p>
+  </div>
+</div>
+
+<section class="grid stats">
+  <div class="card stat">
+    <span class="label">Resellers</span>
+    <strong class="big">{{ reseller_count }}</strong>
+    <span class="muted">{{ banned_count }} banned</span>
+  </div>
+  <div class="card stat">
+    <span class="label">Active keys</span>
+    <strong class="big">{{ active_keys }}</strong>
+    <span class="muted">in Firebase right now</span>
+  </div>
+  <div class="card stat">
+    <span class="label">Total keys</span>
+    <strong class="big">{{ total_keys }}</strong>
+    <span class="muted">across all resellers</span>
+  </div>
+  <div class="card stat">
+    <span class="label">Records</span>
+    <strong class="big">{{ records|length }}</strong>
+    <span class="muted">including deleted</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Reseller summary</h2><span class="muted small">"Removed" = former reseller with keys still in the log</span></div>
+  {% if team %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Reseller</th><th>Balance</th><th>Status</th><th>Keys created</th><th>Active</th><th>Spent</th><th>Last key</th></tr>
+      </thead>
+      <tbody>
+        {% for t in team %}
+        <tr>
+          <td><strong>{{ t.name }}</strong></td>
+          <td>{% if t.balance is none %}<span class="muted">—</span>{% else %}{{ t.balance|money }}{% endif %}</td>
+          <td><span class="badge {{ 'deleted' if (t.banned or not t.current) else 'active' }}">{{ 'banned' if t.banned else ('removed' if not t.current else 'active') }}</span></td>
+          <td>{{ t.keys }}</td>
+          <td>{{ t.active_keys }}</td>
+          <td>{{ t.spent|money }}</td>
+          <td>{% if t.last_key_at %}{{ t.last_key_at|dt }}<span class="muted small">{{ t.last_key_at|ago }}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No activity yet.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>All key records</h2></div>
+  <div class="toolbar">
+    <input id="act-search" class="input" placeholder="Search key or reseller…" autocomplete="off">
+    <select id="act-filter" class="input">
+      <option value="">All</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+      <option value="deleted">Deleted / expired</option>
+    </select>
+  </div>
+
+  {% if records %}
+  <div class="table-wrap">
+    <table class="table" id="activity-table">
+      <thead>
+        <tr><th>Key</th><th>Reseller</th><th>Status</th><th>Cost</th><th>Created</th><th>Expires</th><th>Removed</th></tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        {% set state = 'deleted' if r.deleted_at else (r.status or '') %}
+        <tr data-search="{{ (r.key ~ ' ' ~ (r.reseller or ''))|lower }}" data-status="{{ state }}">
+          <td class="mono">{{ r.key }}</td>
+          <td>{{ r.reseller or '—' }}</td>
+          <td><span class="badge {{ state }}">{{ state or '—' }}</span></td>
+          <td>{{ r.cost|money }}</td>
+          <td>{{ r.created_at|dt }}</td>
+          <td>{{ r.expires_at|dt }}</td>
+          <td>
+            {% if r.deleted_at %}
+              {{ r.deleted_at|dt }}
+              <span class="muted small">{{ r.deleted_by or '' }}</span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" id="activity-empty" hidden>No records match your search.</p>
+  {% else %}
+  <p class="empty">No records yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

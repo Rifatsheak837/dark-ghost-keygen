@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}All keys · {{ brand }}{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>All keys</h1>
+    <p class="sub">{{ rows|length }} key(s) in Firebase `userinfo`.</p>
+  </div>
+  <a class="btn primary" href="{{ url_for('new_key') }}">+ Create key</a>
+</div>
+
+<section class="card">
+  <div class="toolbar">
+    <input id="key-search" class="input" placeholder="Search key or reseller…" autocomplete="off">
+    <form class="inline" method="get" action="{{ url_for('keys') }}">
+      <select name="reseller" id="reseller-filter" class="input">
+        <option value="">All resellers</option>
+        {% for n in names %}
+        <option value="{{ n }}" {{ 'selected' if n|lower == selected_reseller|lower }}>{{ n }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <select id="key-filter" class="input">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+      <option value="expired">Expired</option>
+    </select>
+  </div>
+  {% if selected_reseller %}
+  <p class="muted small">Showing only keys by <strong>{{ selected_reseller }}</strong>. <a class="link" href="{{ url_for('keys') }}">Show all</a></p>
+  {% endif %}
+
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="table" id="keys-table">
+      <thead>
+        <tr>
+          <th>Key</th><th>Reseller</th><th>Status</th><th>Access</th>
+          <th>Expires</th><th>Created</th><th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr data-search="{{ (r.key ~ ' ' ~ r.reseller)|lower }}"
+            data-status="{{ 'expired' if r.expired else r.status }}"
+            data-own="{{ '1' if (user.role == 'admin' or r.reseller|lower == user.name|lower) else '0' }}">
+          <td>
+            <span class="mono">{{ r.key }}</span>
+            <button class="copy" type="button" data-copy="{{ r.key }}" title="Copy">⧉</button>
+          </td>
+          <td>{{ r.reseller or '—' }}</td>
+          <td><span class="badge {{ 'expired' if r.expired else r.status }}">{{ 'expired' if r.expired else r.status or '—' }}</span></td>
+          <td><span class="pill {{ 'unlimited' if (r.access|string) not in ('1','1.0','') }}">{{ r.access|access }}</span></td>
+          <td>
+            {% if r.expires_at %}
+              {{ r.expires_at|dt }}
+              <span class="muted small">{{ r.expires_at|ago }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>{% if r.created_at %}{{ r.created_at|dt }}{% else %}—{% endif %}</td>
+          <td class="right actions">
+            {% if user.role == 'admin' or r.reseller|lower == user.name|lower %}
+            <form method="post" action="{{ url_for('key_status', key=r.key) }}">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+              <button class="btn sm" type="submit">{{ 'Disable' if r.status == 'active' else 'Enable' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('key_delete', key=r.key) }}"
+                  class="js-confirm" data-confirm="Delete {{ r.key }} permanently?">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+              <button class="btn sm danger" type="submit">Delete</button>
+            </form>
+            {% else %}
+            <span class="muted small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" id="keys-empty" hidden>No keys match your search.</p>
+  {% else %}
+  <p class="empty">No keys found.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -26,6 +26,7 @@ TASK_LIMIT = 4                 # completions before the rest block
 TASK_WINDOW_SECONDS = 12 * 3600
 BLOCK_SECONDS = 12 * 3600      # rest after the 4th completion
 REFERRAL_REWARD = 0.5          # DGC for each side of a successful referral
+REFERRAL_PENDING_TTL = 3 * 3600  # pending referrals expire after 3 hours
 REF_WORDS = ("ghost", "dark", "key", "dgc", "shadow", "spirit", "phantom", "specter")
 
 
@@ -204,7 +205,7 @@ class Wallet:
             return False
         tg_id = str(tg_id)
         code = str(code).strip()
-        if len(code) > 40:
+        if not code or len(code) > 40 or not code.isalnum():
             return False
         with self._lock:
             account = self._get("accounts/%s" % tg_id)
@@ -217,7 +218,7 @@ class Wallet:
             if not referrer:
                 return False
             referrer = str(referrer)
-            if referrer == tg_id:
+            if not referrer.isdigit() or referrer == tg_id:
                 return False
             referrer_account = self._get("accounts/%s" % referrer) or {}
             if not isinstance(referrer_account, dict) or not referrer_account:
@@ -246,10 +247,18 @@ class Wallet:
             pending = self._get("pending/%s" % tg_id)
             if not isinstance(pending, dict) or not pending.get("referrer"):
                 return None
+            try:
+                attached_at = int(pending.get("at") or 0)
+            except (TypeError, ValueError):
+                attached_at = 0
+            if not attached_at or now - attached_at >= REFERRAL_PENDING_TTL:
+                # The new user did not finish the join gate within 3 hours.
+                self._patch({"pending/%s" % tg_id: None})
+                return None
             referrer = str(pending.get("referrer"))
             account = self._get("accounts/%s" % tg_id) or {}
             if (not isinstance(account, dict) or account.get("referred_by")
-                    or referrer == tg_id):
+                    or not referrer.isdigit() or referrer == tg_id):
                 self._patch({"pending/%s" % tg_id: None})
                 return None
             referrer_account = self._get("accounts/%s" % referrer) or {}
@@ -293,6 +302,32 @@ class Wallet:
                 "new_balance": new_balance,
                 "referrer_balance": referrer_balance,
             }
+
+    def prune_pending(self, now, max_age=REFERRAL_PENDING_TTL):
+        """Delete pending referrals that are older than ``max_age`` seconds."""
+        if not self.enabled:
+            return 0
+        now = int(now)
+        max_age = int(max_age)
+        with self._lock:
+            pending = self._get("pending") or {}
+            if not isinstance(pending, dict):
+                return 0
+            stale = []
+            for uid, record in pending.items():
+                if not isinstance(record, dict):
+                    stale.append(uid)
+                    continue
+                try:
+                    attached_at = int(record.get("at") or 0)
+                except (TypeError, ValueError):
+                    attached_at = 0
+                if not attached_at or now - attached_at >= max_age:
+                    stale.append(uid)
+            if not stale:
+                return 0
+            self._patch({"pending/%s" % uid: None for uid in stale})
+            return len(stale)
 
     def referral_info(self, tg_id):
         if not self.enabled:

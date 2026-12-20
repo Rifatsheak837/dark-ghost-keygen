@@ -4,6 +4,7 @@ Everything here runs on the server. The browser never sees this module, so no
 amount of inspecting the page lets a visitor regenerate or reverse a key.
 """
 
+import ipaddress
 import secrets
 
 # 32 unambiguous symbols (no 0/O/1/I). Keys are "DARK-" plus 13 of these.
@@ -22,6 +23,16 @@ def new_key():
     return "DARK-" + body
 
 
+def _clean_ip(value):
+    value = (value or "").strip()
+    if not value:
+        return ""
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return ""
+
+
 def client_ip(request):
     """Return the visitor's public IP.
 
@@ -29,13 +40,16 @@ def client_ip(request):
     Cloudflare, and Cloudflare rejects any request where the client supplies it
     (error 1000), so the value cannot be spoofed. ``X-Forwarded-For`` is
     appended to by the edge but keeps a client supplied value, so it is only a
-    last resort for local runs.
+    last resort for local runs. Values are parsed as IPs so malformed headers
+    cannot poison rate-limit keys or logs.
     """
     for header in ("CF-Connecting-IP", "True-Client-IP"):
-        value = request.headers.get(header)
-        if value:
-            return value.split(",")[0].strip()
+        ip = _clean_ip((request.headers.get(header) or "").split(",")[0])
+        if ip:
+            return ip
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
-        return forwarded.split(",")[0].strip()
-    return (request.remote_addr or "0.0.0.0").strip()
+        ip = _clean_ip(forwarded.split(",")[0])
+        if ip:
+            return ip
+    return _clean_ip(request.remote_addr) or "0.0.0.0"

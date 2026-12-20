@@ -1,6 +1,7 @@
 import os
 import re
 import tempfile
+import time
 import unittest
 
 from tests.helpers import dg
@@ -44,6 +45,59 @@ class AdminMount(unittest.TestCase):
             dashboard = client.get(PREFIX + "/")
             self.assertEqual(dashboard.status_code, 200)
             self.assertIn(PREFIX + "/keys", dashboard.get_data(as_text=True))
+        finally:
+            adm.store, adm.OWNERS = old_store, old_owners
+
+    def _login_reseller(self, client, temp):
+        old_store, old_owners = adm.store, dict(adm.OWNERS)
+        adm.store = AdminStore(
+            None,
+            records_file=os.path.join(temp, "records.jsonl"),
+            fallback_file=os.path.join(temp, "state.json"),
+        )
+        adm.OWNERS = {}
+        adm.store.save_account("seller", {
+            "name": "Seller", "username": "seller", "role": "reseller",
+            "password_hash": adm.hash_password("secret1"), "balance": 50,
+            "banned": False, "created_at": int(time.time()),
+            "expires_at": int(time.time()) + 3600,
+        })
+        page = client.get(PREFIX + "/login")
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+        response = client.post(PREFIX + "/login", data={
+            "csrf": csrf, "username": "seller", "password": "secret1",
+        })
+        self.assertEqual(response.status_code, 302)
+        return old_store, old_owners
+
+    def test_expired_reseller_session_is_rejected(self):
+        temp = tempfile.mkdtemp()
+        client = dg.app.test_client()
+        old_store, old_owners = self._login_reseller(client, temp)
+        try:
+            self.assertEqual(client.get(PREFIX + "/").status_code, 200)
+            account = adm.store.get_account("seller")
+            account["expires_at"] = int(time.time()) - 1
+            adm.store.save_account("seller", account)
+            response = client.get(PREFIX + "/")
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("/login", response.headers["Location"])
+            self.assertIsNone(adm.store.get_account("seller"))
+        finally:
+            adm.store, adm.OWNERS = old_store, old_owners
+
+    def test_password_change_invalidates_existing_session(self):
+        temp = tempfile.mkdtemp()
+        client = dg.app.test_client()
+        old_store, old_owners = self._login_reseller(client, temp)
+        try:
+            self.assertEqual(client.get(PREFIX + "/").status_code, 200)
+            account = adm.store.get_account("seller")
+            account["password_hash"] = adm.hash_password("newsecret")
+            adm.store.save_account("seller", account)
+            response = client.get(PREFIX + "/")
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("/login", response.headers["Location"])
         finally:
             adm.store, adm.OWNERS = old_store, old_owners
 

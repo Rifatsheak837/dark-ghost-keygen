@@ -43,6 +43,27 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(dg.store._managed, {("live", "DARK-LIVE"): [2000000, 1000899]})
         self._assert_live_survived()
 
+    def test_maintenance_prunes_pending_referrals(self):
+        class FakeWallet:
+            calls = []
+            def prune_links(self, now):
+                return 0
+            def prune_pending(self, now):
+                self.calls.append(now)
+                return 2
+
+        old_wallet = dg.wallet
+        fake = FakeWallet()
+        dg.wallet = fake
+        try:
+            dg.run_maintenance(NOW)
+            self.assertEqual(fake.calls, [NOW])
+            dg._last_cleanup = 0
+            dg.maybe_cleanup(NOW)
+            self.assertEqual(fake.calls, [NOW, NOW])
+        finally:
+            dg.wallet = old_wallet
+
 
 if __name__ == "__main__":
     unittest.main()

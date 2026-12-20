@@ -9,6 +9,7 @@ service). Telegram gets 200 immediately; the reaction runs on a small daemon
 worker pool so a slow Bot API call can never time out the webhook.
 """
 
+import hmac
 import json
 import logging
 import os
@@ -174,8 +175,9 @@ def react_webhook(slug):
     bot = _bots().get(slug)
     if not bot:
         abort(404)
-    secret = bot.get("secret")
-    if secret and request.headers.get("X-Telegram-Bot-Api-Secret-Token") != secret:
+    secret = (bot.get("secret") or "").strip()
+    sent = request.headers.get("X-Telegram-Bot-Api-Secret-Token") or ""
+    if not secret or not hmac.compare_digest(sent, secret):
         abort(403)
     update = request.get_json(silent=True) or {}
     _ensure_workers()

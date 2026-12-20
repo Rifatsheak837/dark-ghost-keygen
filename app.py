@@ -281,6 +281,7 @@ def maybe_cleanup(now=None):
         store.season_prune(now)
         store.managed_prune(now)
         wallet.prune_links(now)
+        wallet.prune_pending(now)
     except Exception:  # noqa: BLE001 - cleanup must never break a request
         log.exception("cleanup failed")
     with _reset_lock:
@@ -314,6 +315,12 @@ def run_maintenance(now=None):
         store.managed_prune(now)
     except Exception:  # noqa: BLE001 - upkeep must never break the process
         log.exception("store maintenance failed")
+    try:
+        removed_pending = wallet.prune_pending(now)
+        if removed_pending:
+            log.info("maintenance: cleared %s stale pending referral(s)", removed_pending)
+    except Exception:  # noqa: BLE001 - upkeep must never break the process
+        log.exception("wallet maintenance failed")
     with _reset_lock:
         cutoff = now - 7200
         for ip_key in [k for k, v in _reset_hits.items() if v[0] < cutoff]:
@@ -853,7 +860,7 @@ def api_reset():
         return jsonify({"ok": False, "error": "rate", "retry_after": 3600}), 429
     data = request.get_json(silent=True) or {}
     key = (data.get("key") or "").strip().upper().replace(" ", "")
-    if not key or len(key) > 64 or not all(c.isalnum() or c == "-" for c in key):
+    if not key or len(key) > 64 or not all(c.isalnum() or c in "-_" for c in key):
         return jsonify({"ok": False, "error": "format"}), 400
     if not firebase.enabled:
         log.error("reset refused: firebase is not usable")
@@ -1180,7 +1187,8 @@ def gateway(slug):
 @app.route("/api/verify")
 def api_verify():
     key = (request.args.get("key") or "").strip().upper()
-    if not key or len(key) > 64:
+    if (not key or len(key) > 64
+            or not all(c.isalnum() or c in "-_" for c in key)):
         return jsonify({"ok": True, "valid": False, "reason": "unknown"})
     now = now_ts()
 
@@ -1243,7 +1251,8 @@ def tg_webhook():
     if not secret:
         log.error("telegram webhook called without TELEGRAM_WEBHOOK_SECRET")
         abort(403)
-    if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != secret:
+    sent_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") or ""
+    if not hmac.compare_digest(sent_secret, secret):
         abort(403)
     update = request.get_json(silent=True) or {}
     try:

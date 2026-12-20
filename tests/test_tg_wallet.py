@@ -193,6 +193,33 @@ class WalletTests(unittest.TestCase):
         self.assertIsNone(self.wallet._get("pending/200"))
         self.assertFalse(self.wallet.attach_referral("300", code, 1010))
 
+    def test_prune_pending_clears_after_three_hours(self):
+        code = self.wallet.ensure_ref_code("100")
+        self.assertTrue(self.wallet.attach_referral("200", code, 1000))
+        self.assertTrue(self.wallet.attach_referral("300", code, 1000 + 3 * 3600 - 10))
+        # Still inside the 3h window: preserved.
+        self.assertEqual(self.wallet.prune_pending(1000 + 3600), 0)
+        self.assertIsNotNone(self.wallet._get("pending/200"))
+        # Entry at 1000 is now 3h old; entry at 300 is almost 3h old.
+        self.assertEqual(self.wallet.prune_pending(1000 + 3 * 3600), 1)
+        self.assertIsNone(self.wallet._get("pending/200"))
+        self.assertIsNotNone(self.wallet._get("pending/300"))
+        self.assertEqual(self.wallet.prune_pending(1000 + 6 * 3600), 1)
+        self.assertIsNone(self.wallet._get("pending/300"))
+
+    def test_stale_pending_never_pays(self):
+        code = self.wallet.ensure_ref_code("100")
+        self.assertTrue(self.wallet.attach_referral("200", code, 1000))
+        self.assertIsNone(self.wallet.complete_referral("200", 1000 + 3 * 3600))
+        self.assertIsNone(self.wallet._get("pending/200"))
+        self.assertEqual(self.wallet.balance("100"), 0)
+        self.assertEqual(self.wallet.balance("200"), 0)
+
+    def test_referral_code_must_be_alphanumeric(self):
+        self.wallet.touch("100", "Ref", "referrer", 1000)
+        self.assertFalse(self.wallet.attach_referral("200", "../accounts/100", 1001))
+        self.assertFalse(self.wallet.attach_referral("201", "bad/code", 1001))
+
 
 if __name__ == "__main__":
     unittest.main()

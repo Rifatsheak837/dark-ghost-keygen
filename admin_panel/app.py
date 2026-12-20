@@ -6,8 +6,11 @@ ever rendered: the service account lives only in the environment.
 """
 
 import functools
+import hashlib
 import hmac
+import ipaddress
 import logging
+import math
 import os
 import re
 import secrets
@@ -99,6 +102,7 @@ LOGIN_WINDOW = int(_num_env("LOGIN_WINDOW_SECONDS", 600))
 
 _sweep_lock = threading.Lock()
 _last_sweep = 0.0
+_write_lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
@@ -106,6 +110,18 @@ _last_sweep = 0.0
 # --------------------------------------------------------------------------- #
 def now_ts():
     return int(time.time())
+
+
+def _finite_float(raw, default=0.0):
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return float(default)
+    return value if math.isfinite(value) else float(default)
+
+
+def _pw_fingerprint(stored):
+    return hashlib.sha256((stored or "").encode("utf-8")).hexdigest()[:16]
 
 
 def new_key_value():
@@ -117,8 +133,10 @@ def price_for_days(days):
     """₹10 for up to one day, then ₹10 per half day started (1.5 → ₹15)."""
     try:
         days = float(days)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return MIN_PRICE
+    if not math.isfinite(days):
+        return float("inf")
     hours = max(0.0, days) * 24
     steps = max(2.0, float(int(hours / DAY_STEP_HOURS + 0.999999)))
     return max(MIN_PRICE, steps * (PRICE_PER_DAY / 2.0))
@@ -147,16 +165,23 @@ def current_user():
     if name:
         owner = OWNERS.get(name.lower())
         if owner:
-            user = {
-                "name": owner["name"],
-                "username": name.lower(),
-                "role": "admin",
-                "unlimited": True,
-                "balance": None,
-            }
+            if session.get("pw_fp") == _pw_fingerprint(owner.get("password")):
+                user = {
+                    "name": owner["name"],
+                    "username": name.lower(),
+                    "role": "admin",
+                    "unlimited": True,
+                    "balance": None,
+                }
         else:
             record = store.get_account(name)
-            if record and not record.get("banned"):
+            expires_at = int((record or {}).get("expires_at") or 0)
+            if record and expires_at and expires_at <= now_ts():
+                # Enforce account expiry on every request, not just on sweeps.
+                store.delete_account(name)
+                record = None
+            if (record and not record.get("banned")
+                    and session.get("pw_fp") == _pw_fingerprint(record.get("password_hash"))):
                 user = {
                     "name": record.get("name") or name,
                     "username": name,
@@ -192,11 +217,24 @@ def owner_required(view):
 
 
 def client_ip():
+    def clean(value):
+        value = (value or "").strip()
+        if not value:
+            return ""
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            return ""
     for header in ("CF-Connecting-IP", "True-Client-IP"):
-        value = request.headers.get(header)
+        value = clean((request.headers.get(header) or "").split(",")[0])
         if value:
-            return value.split(",")[0].strip()
-    return (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+            return value
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        value = clean(forwarded.split(",")[0])
+        if value:
+            return value
+    return clean(request.remote_addr) or "0.0.0.0"
 
 
 def login_allowed(ip, username):
@@ -390,6 +428,7 @@ def login():
                 session.clear()
                 session["user"] = username.lower()
                 session["csrf"] = secrets.token_urlsafe(24)
+                session["pw_fp"] = _pw_fingerprint(owner["password"])
                 session.permanent = True
                 log.info("owner login user=%s ip=%s", username, ip)
                 return redirect(url_for("dashboard"))
@@ -407,6 +446,7 @@ def login():
                 session.clear()
                 session["user"] = username.strip().lower()
                 session["csrf"] = secrets.token_urlsafe(24)
+                session["pw_fp"] = _pw_fingerprint(record.get("password_hash"))
                 session.permanent = True
                 claimed, _balance, _ = store.claim_reward(
                     username, REWARD_AMOUNT, REWARD_HOURS, now_ts(),
@@ -513,17 +553,15 @@ def new_key():
             raw_devices = (request.form.get("devices") or "1").strip()
             try:
                 devices = int(float(raw_devices))
-            except ValueError:
+            except (ValueError, OverflowError):
                 devices = 0
             form["access"] = str(max(1, min(devices, 9999)))
         access = form["access"]
-        try:
-            amount = float(form["value"])
-        except ValueError:
-            amount = 0
+        amount = _finite_float(form["value"], 0.0)
         hours = amount if form["unit"] == "hours" else amount * 24
         days = hours / 24.0
-        cost = price_for_days(days)
+        cost = (price_for_days(days)
+                if math.isfinite(amount) and days <= 3650 else float("inf"))
 
         if not firebase.enabled:
             error = "The Firebase backend is not available right now."
@@ -531,54 +569,64 @@ def new_key():
             error = "Use 3–64 letters, numbers, dashes or underscores."
         elif form["status"] not in ("active", "inactive"):
             error = "Choose active or inactive."
+        elif not math.isfinite(cost):
+            error = "Enter a valid validity period."
         elif form["unit"] == "hours" and not (1 <= hours <= 8760):
             error = "Hour validity must be between 1 and 8760 hours."
         elif form["unit"] == "days" and not (0.5 <= amount <= 365):
             error = "Day validity must be between 0.5 and 365 days."
-        elif unlimited and not (1 <= int(float(form["access"] or 0)) <= 9999):
-            error = "Devices must be between 1 and 9999."
-        elif not unlimited and cost > balance:
-            error = "Not enough balance: this key costs %s, you have %s." % (
-                money(cost), money(balance),
-            )
         else:
-            existing = firebase.list_keys()
-            if form["key"] in existing:
-                error = "That key already exists."
-            else:
-                created = now_ts()
-                expires_at = created + int(round(hours * 3600))
-                try:
-                    firebase.create_key(
-                        form["key"], user["name"], form["status"], access,
-                        created, expires_at, reseller_id=user["username"],
+            # Serialize creation and the balance charge so two concurrent
+            # requests from one reseller cannot both spend the same credit.
+            with _write_lock:
+                if not unlimited:
+                    balance = store.get_balance(
+                        user["username"], default=user["balance"]
+                    )["balance"]
+                if not unlimited and cost > balance:
+                    error = "Not enough balance: this key costs %s, you have %s." % (
+                        money(cost), money(balance),
                     )
-                except FirebaseError:
-                    log.exception("could not create key")
-                    error = "Could not save the key. Please try again."
                 else:
-                    if not unlimited:
-                        store.set_balance(user["username"], balance - cost, default=user["balance"])
-                    store.add_record({
-                        "key": form["key"],
-                        "reseller": user["name"],
-                        "reseller_username": user["username"],
-                        "status": form["status"],
-                        "access": access,
-                        "cost": cost,
-                        "days": round(days, 6),
-                        "hours": round(hours, 3),
-                        "unit": form["unit"],
-                        "amount": amount,
-                        "created_at": created,
-                        "expires_at": expires_at,
-                        "deleted_at": None,
-                        "deleted_by": None,
-                        "owner_key": unlimited,
-                    })
-                    log.info("key created user=%s key=%s cost=%s hours=%s", user["name"], form["key"], cost, hours)
-                    flash("Key %s created for %s." % (form["key"], money(cost)), "ok")
-                    return redirect(url_for("keys"))
+                    existing = firebase.list_keys()
+                    if form["key"] in existing:
+                        error = "That key already exists."
+                    else:
+                        created = now_ts()
+                        expires_at = created + int(round(hours * 3600))
+                        try:
+                            firebase.create_key(
+                                form["key"], user["name"], form["status"], access,
+                                created, expires_at, reseller_id=user["username"],
+                            )
+                        except FirebaseError:
+                            log.exception("could not create key")
+                            error = "Could not save the key. Please try again."
+                        else:
+                            if not unlimited:
+                                store.set_balance(user["username"], balance - cost,
+                                                  default=user["balance"])
+                            store.add_record({
+                                "key": form["key"],
+                                "reseller": user["name"],
+                                "reseller_username": user["username"],
+                                "status": form["status"],
+                                "access": access,
+                                "cost": cost,
+                                "days": round(days, 6),
+                                "hours": round(hours, 3),
+                                "unit": form["unit"],
+                                "amount": amount,
+                                "created_at": created,
+                                "expires_at": expires_at,
+                                "deleted_at": None,
+                                "deleted_by": None,
+                                "owner_key": unlimited,
+                            })
+                            log.info("key created user=%s key=%s... cost=%s hours=%s",
+                                     user["name"], form["key"][:6], cost, hours)
+                            flash("Key %s created for %s." % (form["key"], money(cost)), "ok")
+                            return redirect(url_for("keys"))
     return render_template(
         "new_key.html",
         brand=BRAND,
@@ -634,7 +682,7 @@ def key_delete(key):
         if record:
             store.update_record(record["id"], {"deleted_at": now_ts(), "deleted_by": user["name"]})
         flash("Key %s deleted." % key, "ok")
-        log.info("key deleted user=%s key=%s", user["name"], key)
+        log.info("key deleted user=%s key=%s...", user["name"], key[:6])
     return redirect(url_for("keys"))
 
 
@@ -715,23 +763,15 @@ def reseller_add():
     username = (request.form.get("username") or "").strip().lower()
     name = (request.form.get("name") or username).strip()
     password = request.form.get("password") or ""
-    try:
-        balance = float(request.form.get("balance") or DEFAULT_BALANCE)
-    except ValueError:
-        balance = DEFAULT_BALANCE
+    balance = _finite_float(request.form.get("balance") or DEFAULT_BALANCE,
+                            DEFAULT_BALANCE)
     duration = (request.form.get("duration") or "7").strip()
     if duration == "never":
         account_days = 0.0
     elif duration == "custom":
-        try:
-            account_days = float(request.form.get("custom_days") or 0)
-        except ValueError:
-            account_days = 0.0
+        account_days = _finite_float(request.form.get("custom_days") or 0, 0.0)
     else:
-        try:
-            account_days = float(duration)
-        except ValueError:
-            account_days = 0.0
+        account_days = _finite_float(duration, 0.0)
     existing = store.get_account(username)
     legacy = bool(existing) and not existing.get("password_hash")
     taken_name = False
@@ -788,10 +828,7 @@ def reseller_credit(username):
     account = store.get_account(username)
     if not account:
         abort(404)
-    try:
-        amount = abs(float(request.form.get("amount") or 0))
-    except ValueError:
-        amount = 0
+    amount = abs(_finite_float(request.form.get("amount") or 0, 0.0))
     direction = (request.form.get("direction") or "add").strip()
     if amount <= 0:
         flash("Enter an amount greater than zero.", "error")

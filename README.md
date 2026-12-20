@@ -189,7 +189,7 @@ VPNs and shared networks still exist.
 A private bot sits in front of the same site. It never issues coins or keys
 itself: it checks channel membership, hands the user a **single-use 15-minute
 link** to `/tg/<token>`, and the existing Turnstile + sponsor + gateway flow
-credits the Telegram wallet. Four completed sponsors trigger a 12-hour rest.
+credits the Telegram wallet. Max 3 tasks per 12-hour round; the round resets 12 hours after the first task.
 
 The bot is button-driven: after `/start` it shows an inline keyboard
 (**Get Key**, **Buy**, **Profile**, **Help**) whose presses arrive as
@@ -219,7 +219,7 @@ The bot is button-driven: after `/start` it shows an inline keyboard
   (`check`), which re-checks membership and opens the menu.
 - `My Keys` / `/mykeys` — lists the user's active keys with expiry and time
   left; expired keys are removed from the list automatically.
-- Any message or button press during the 12-hour rest returns the remaining time.
+- Any message or button press during the rest returns the remaining time.
 - Unknown text messages are ignored completely (no reply, no API call). Five
   random non-command messages within 10 minutes put the user in a 30-minute
   silent rest (`wallet.py` `bump_abuse`); commands and buttons are ignored until

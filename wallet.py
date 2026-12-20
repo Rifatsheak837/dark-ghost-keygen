@@ -22,9 +22,9 @@ import time
 
 log = logging.getLogger("darkghost.wallet")
 
-TASK_LIMIT = 4                 # completions before the rest block
+TASK_LIMIT = 3                 # max completions per 12-hour round
 TASK_WINDOW_SECONDS = 12 * 3600
-BLOCK_SECONDS = 12 * 3600      # rest after the 4th completion
+BLOCK_SECONDS = 12 * 3600      # kept for callers; rest ends with the round
 REFERRAL_REWARD = 0.5          # DGC for each side of a successful referral
 REFERRAL_PENDING_TTL = 3 * 3600  # pending referrals expire after 3 hours
 REF_WORDS = ("ghost", "dark", "key", "dgc", "shadow", "spirit", "phantom", "specter")
@@ -71,9 +71,11 @@ class Wallet:
 
     def credit(self, tg_id, provider, now, amount=1, limit=TASK_LIMIT,
                window_seconds=TASK_WINDOW_SECONDS, block_seconds=BLOCK_SECONDS):
-        """Add a coin once per sponsor in the current 12-hour window.
+        """Add a coin once per sponsor in the current 12-hour round.
 
-        Four completions trigger a 12-hour rest (``blocked_until``). Returns
+        Each round starts with the first task and resets exactly 12 hours later,
+        even if fewer than three tasks were completed. Completing the third task
+        blocks further tasks until the round ends (max 3 per 12 hours). Returns
         ``(balance, credited, status)`` where status is ``ok``, ``repeat`` or
         ``blocked``.
         """
@@ -83,26 +85,35 @@ class Wallet:
         with self._lock:
             account = self._get("accounts/%s" % tg_id) or {}
             balance = _amount(account.get("balance"))
-            blocked_until = int(account.get("blocked_until") or 0)
-            if blocked_until > now:
-                return balance, False, "blocked"
             window_start = int(account.get("window_start") or 0)
             providers = account.get("window_providers") or {}
             if not isinstance(providers, dict):
                 providers = {}
             if not window_start or now - window_start >= window_seconds:
+                # New 12-hour round: reset task count and any old rest.
                 window_start = now
                 providers = {}
+                blocked_until = 0
+            else:
+                blocked_until = int(account.get("blocked_until") or 0)
+                round_end = window_start + int(window_seconds)
+                if blocked_until > round_end:
+                    blocked_until = round_end
+                if blocked_until > now:
+                    return balance, False, "blocked"
             if provider in providers:
                 return balance, False, "repeat"
             if len(providers) >= limit:
+                self._patch({"accounts/%s/blocked_until" % tg_id:
+                             window_start + int(window_seconds)})
                 return balance, False, "blocked"
             amount = _amount(amount)
             new_balance = round(balance + amount, 2)
             providers = dict(providers)
             providers[provider] = now
             tasks_total = int(account.get("tasks_total") or 0) + 1
-            next_block = now + int(block_seconds) if len(providers) >= limit else 0
+            next_block = (window_start + int(window_seconds)
+                          if len(providers) >= limit else 0)
             entry = "%d-%s" % (int(now * 1000), secrets.token_hex(3))
             self._patch({
                 "accounts/%s/balance" % tg_id: new_balance,
@@ -126,9 +137,6 @@ class Wallet:
         now = int(now)
         account = self.account(tg_id) if self.enabled else {}
         balance = _amount(account.get("balance"))
-        blocked_until = int(account.get("blocked_until") or 0)
-        if blocked_until <= now:
-            blocked_until = 0
         window_start = int(account.get("window_start") or 0)
         providers = account.get("window_providers") or {}
         if not isinstance(providers, dict):
@@ -136,11 +144,23 @@ class Wallet:
         if not window_start or now - window_start >= window_seconds:
             window_start = 0
             providers = {}
+            blocked_until = 0
+        else:
+            used = len(providers)
+            round_end = window_start + int(window_seconds)
+            blocked_until = int(account.get("blocked_until") or 0)
+            if blocked_until <= now:
+                blocked_until = 0
+            if blocked_until > round_end:
+                blocked_until = round_end
+            if not blocked_until and used >= limit:
+                blocked_until = round_end
         used = len(providers)
         return {
             "balance": balance,
             "tasks_total": int(account.get("tasks_total") or 0),
             "tasks_window": used,
+            "task_limit": limit,
             "providers": sorted(providers.keys()),
             "tasks_left": 0 if blocked_until else max(0, limit - used),
             "blocked_until": blocked_until,

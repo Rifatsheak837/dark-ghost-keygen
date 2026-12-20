@@ -116,7 +116,11 @@ class TelegramFlow(unittest.TestCase):
             self.assertIn("Tasks total: 1", text)
 
             calls.clear()
-            dg.wallet._patch({"accounts/123/blocked_until": dg.now_ts() + 3600})
+            now = dg.now_ts()
+            dg.wallet._patch({
+                "accounts/123/window_start": now,
+                "accounts/123/blocked_until": now + 3600,
+            })
             self.c.post("/tg/webhook", json=profile,
                         headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
             text = [p for m, p in calls if m == "sendMessage"][-1]["text"]
@@ -201,7 +205,11 @@ class TelegramFlow(unittest.TestCase):
             self.assertEqual(edit["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "key")
 
             calls.clear()
-            dg.wallet._patch({"accounts/123/blocked_until": dg.now_ts() + 3600})
+            now = dg.now_ts()
+            dg.wallet._patch({
+                "accounts/123/window_start": now,
+                "accounts/123/blocked_until": now + 3600,
+            })
             self.c.post("/tg/webhook", json={"callback_query": dict(base, data="profile")}, headers=headers)
             answers = [p for m, p in calls if m == "answerCallbackQuery"]
             self.assertTrue(answers and "Try again in" in answers[-1]["text"])

@@ -63,21 +63,55 @@ class WalletTests(unittest.TestCase):
         balance, credited, status = self.wallet.credit("1", "vplink", 1002)
         self.assertEqual((balance, credited, status), (2, True, "ok"))
 
-    def test_four_tasks_then_twelve_hour_rest(self):
+    def test_three_tasks_then_twelve_hour_rest(self):
         now = 10_000
-        for provider in ("shrinkme", "vplink", "shrtfly", "other"):
+        for provider in ("shrinkme", "vplink", "shrtfly"):
             _balance, credited, _status = self.wallet.credit("2", provider, now)
             self.assertTrue(credited)
         status = self.wallet.status("2", now + 1)
-        self.assertEqual(status["tasks_total"], 4)
+        self.assertEqual(status["tasks_total"], 3)
+        self.assertEqual(status["task_limit"], 3)
+        self.assertEqual(status["tasks_left"], 0)
         self.assertGreater(status["block_seconds_left"], 11 * 3600)
-        _balance, credited, result = self.wallet.credit("2", "shrinkme", now + 2)
+        _balance, credited, result = self.wallet.credit("2", "other", now + 2)
         self.assertEqual(result, "blocked")
         self.assertFalse(credited)
-        # After the rest the window resets.
+        # The round resets exactly 12 hours after its first task.
         later = now + 12 * 3600 + 5
         balance, credited, result = self.wallet.credit("2", "shrinkme", later)
-        self.assertEqual((balance, credited, result), (5, True, "ok"))
+        self.assertEqual((balance, credited, result), (4, True, "ok"))
+
+    def test_one_task_still_resets_after_twelve_hours(self):
+        start = 20_000
+        _balance, credited, result = self.wallet.credit("6", "shrinkme", start)
+        self.assertEqual((credited, result), (True, "ok"))
+        # Still the same round after 11 hours: the used task is remembered.
+        status = self.wallet.status("6", start + 11 * 3600)
+        self.assertEqual(status["tasks_window"], 1)
+        self.assertEqual(status["tasks_left"], 2)
+        # After 12 hours the round resets even though only one task was done.
+        status = self.wallet.status("6", start + 12 * 3600)
+        self.assertEqual(status["tasks_window"], 0)
+        self.assertEqual(status["tasks_left"], 3)
+        self.assertEqual(status["block_seconds_left"], 0)
+        balance, credited, result = self.wallet.credit(
+            "6", "shrinkme", start + 12 * 3600 + 1)
+        self.assertEqual((balance, credited, result), (2, True, "ok"))
+
+    def test_round_resets_twelve_hours_after_first_task(self):
+        start = 30_000
+        self.wallet.credit("8", "shrinkme", start)
+        self.wallet.credit("8", "shrtfly", start + 4 * 3600)
+        _balance, credited, _status = self.wallet.credit(
+            "8", "vplink", start + 6 * 3600)
+        self.assertTrue(credited)
+        # Blocked until start + 12h, not 12h after the third task.
+        status = self.wallet.status("8", start + 6 * 3600 + 1)
+        self.assertEqual(status["block_seconds_left"], 6 * 3600 - 1)
+        fresh = start + 12 * 3600
+        self.assertEqual(self.wallet.status("8", fresh)["tasks_left"], 3)
+        balance, credited, result = self.wallet.credit("8", "shrinkme", fresh)
+        self.assertEqual((balance, credited, result), (4, True, "ok"))
 
     def test_spend_and_refund(self):
         self.wallet.credit("3", "shrinkme", 100)

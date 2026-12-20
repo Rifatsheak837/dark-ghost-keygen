@@ -5,7 +5,7 @@ Help) whose presses arrive as ``callback_query`` updates. The bot checks channel
 membership, hands the user a signed single-use 15-minute task link that opens
 the sponsor directly, and lets the user buy keys with DGC without visiting the
 site. Coins are credited only by the site gateway after a verified sponsor
-completion; four completions trigger a 12-hour rest.
+completion; max 3 per 12-hour round, which resets every 12 hours.
 
 Environment (all server-side, never logged):
   TELEGRAM_BOT_TOKEN        bot token from @BotFather
@@ -256,14 +256,14 @@ def help_text():
         "Buy — buy a key with DGC\n"
         "My Keys — your active keys and expiry\n"
         "Profile — balance, tasks and Refer\n\n"
-        "Rules: each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
+        "Rules: each verified task earns 1 DGC. Max 3 tasks per 12 hours; tasks reset every 12 hours."
     )
 
 
 def task_text():
     return (
         "Complete the task below within %d minutes.\n\n"
-        "Each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
+        "Each verified task earns 1 DGC. Max 3 tasks per 12 hours; tasks reset every 12 hours."
     ) % (link_ttl() // 60)
 
 
@@ -302,7 +302,7 @@ def _profile_text(status, sender):
         "Name: %s" % name,
         "Username: %s" % (("@" + username) if username else "—"),
         "DGC: %s" % fmt_dgc(status["balance"]),
-        "Tasks this round: %d/4" % status["tasks_window"],
+        "Tasks this round: %d/%d" % (status["tasks_window"], status.get("task_limit", 3)),
         "Tasks total: %d" % status["tasks_total"],
     ]
     if status["block_seconds_left"]:

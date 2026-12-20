@@ -154,6 +154,35 @@ class WalletTests(unittest.TestCase):
         self.assertEqual(self.wallet.balance("100"), 1.0)
         self.assertEqual(self.wallet.referral_info("100")["referrals"], 2)
 
+    def test_referral_is_direct_only_no_upline(self):
+        # A (1000) refers B (2000)
+        self.wallet.touch("1000", "A", "user_a", 100)
+        code_a = self.wallet.ensure_ref_code("1000")
+        self.assertTrue(self.wallet.attach_referral("2000", code_a, 101))
+        self.wallet.touch("2000", "B", "user_b", 102)
+        first = self.wallet.complete_referral("2000", 103)
+        self.assertEqual(first["referrer"], "1000")
+        self.assertEqual(self.wallet.balance("1000"), 0.5)
+        self.assertEqual(self.wallet.balance("2000"), 0.5)
+
+        # B refers C (3000)
+        code_b = self.wallet.ensure_ref_code("2000")
+        self.assertTrue(self.wallet.attach_referral("3000", code_b, 104))
+        self.wallet.touch("3000", "C", "user_c", 105)
+        second = self.wallet.complete_referral("3000", 106)
+        self.assertEqual(second["referrer"], "2000")
+
+        # C pays B only; A (the upline) gets nothing
+        self.assertEqual(self.wallet.balance("3000"), 0.5)
+        self.assertEqual(self.wallet.balance("2000"), 1.0)
+        self.assertEqual(self.wallet.balance("1000"), 0.5)
+        self.assertEqual(self.wallet.referral_info("1000")["referrals"], 1)
+        self.assertEqual(self.wallet.referral_info("2000")["referrals"], 1)
+        self.assertEqual(self.wallet.referral_info("3000")["referred_by"], "2000")
+        history_a = [row for row in self.wallet.history("1000", limit=10)
+                     if row.get("reason") == "referral"]
+        self.assertEqual(len(history_a), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

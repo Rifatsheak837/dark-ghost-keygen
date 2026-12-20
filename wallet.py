@@ -236,6 +236,7 @@ class Wallet:
 
         Returns ``{referrer, reward, new_balance, referrer_balance}`` or None.
         Idempotent: pending is cleared and ``referred_by`` is written atomically.
+        Direct referrals only: the referrer's own referrer is never credited.
         """
         if not self.enabled:
             return None

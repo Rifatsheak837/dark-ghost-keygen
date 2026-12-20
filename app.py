@@ -421,13 +421,13 @@ _ad_link_turn = 0
 def ad_links(now=None):
     """Every configured shared ad link, in fixed order.
 
-    Vplink is first, then ShrinkMe, then ShrtFly. The old hourly swap flag is
+    ShrinkMe is first, then ShrtFly, then Vplink. The old hourly swap flag is
     ignored so the order stays stable.
     """
     order = [
-        (VPLINK_LINK, "vplink"),
         (SHRINKME_LINK, "shrinkme"),
         (SHRTFLY_STATIC_URL, "shrtfly"),
+        (VPLINK_LINK, "vplink"),
     ]
     return [(url, name) for url, name in order if url]
 

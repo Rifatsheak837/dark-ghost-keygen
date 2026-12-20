@@ -44,22 +44,22 @@ class AdSelection(unittest.TestCase):
         })
         self.assertEqual((dg.SEASON_TTL_SECONDS, dg.MANAGED_KEY_TTL_SECONDS), (900, 900))
 
-    def test_fixed_order_vplink_shrinkme_shrtfly(self):
+    def test_fixed_order_shrinkme_shrtfly_vplink(self):
         old = dg.SWAP_SHRINKME_VPLINK
         dg.SWAP_SHRINKME_VPLINK = False
         try:
             self.assertEqual(
                 [n for _, n in dg.ad_links(now=0)],
-                ["vplink", "shrinkme", "shrtfly"])
-            self.assertEqual(dg.next_ad_link(set(), 0, 0)[1], "vplink")
+                ["shrinkme", "shrtfly", "vplink"])
+            self.assertEqual(dg.next_ad_link(set(), 0, 0)[1], "shrinkme")
             # The old hourly flag cannot change the fixed order.
             dg.SWAP_SHRINKME_VPLINK = True
             self.assertEqual(
                 [n for _, n in dg.ad_links(now=0)],
-                ["vplink", "shrinkme", "shrtfly"])
+                ["shrinkme", "shrtfly", "vplink"])
             self.assertEqual(
                 [n for _, n in dg.ad_links(now=3600)],
-                ["vplink", "shrinkme", "shrtfly"])
-            self.assertEqual(dg.next_ad_link(set(), 0, 3600)[1], "vplink")
+                ["shrinkme", "shrtfly", "vplink"])
+            self.assertEqual(dg.next_ad_link(set(), 0, 3600)[1], "shrinkme")
         finally:
             dg.SWAP_SHRINKME_VPLINK = old

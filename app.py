@@ -371,7 +371,8 @@ def turnstile_gate():
     path = request.path
     if (path in GATE_EXEMPT or path.startswith("/static/")
             or path.startswith("/g/") or path.startswith("/api/")
-            or path.startswith("/skip") or path.startswith("/tg/")):
+            or path.startswith("/skip") or path.startswith("/tg/")
+            or path.startswith("/react/")):
         return None
     if not TURNSTILE_SITE_KEY:
         return None

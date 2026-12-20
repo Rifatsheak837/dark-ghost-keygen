@@ -419,20 +419,16 @@ _ad_link_turn = 0
 
 
 def ad_links(now=None):
-    """Every configured shared ad link, in rotation order.
+    """Every configured shared ad link, in fixed order.
 
-    While ``SWAP_SHRINKME_VPLINK`` is on, ShrinkMe and VPLink swap places every
-    hour on server time, so the first sponsor slot alternates hour by hour.
+    Vplink is first, then ShrinkMe, then ShrtFly. The old hourly swap flag is
+    ignored so the order stays stable.
     """
-    if now is None:
-        now = int(time.time())
     order = [
+        (VPLINK_LINK, "vplink"),
         (SHRINKME_LINK, "shrinkme"),
         (SHRTFLY_STATIC_URL, "shrtfly"),
-        (VPLINK_LINK, "vplink"),
     ]
-    if SWAP_SHRINKME_VPLINK and (int(now) // 3600) % 2 == 1:
-        order[0], order[2] = order[2], order[0]
     return [(url, name) for url, name in order if url]
 
 

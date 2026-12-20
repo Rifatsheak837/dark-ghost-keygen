@@ -270,7 +270,7 @@ class TelegramFlow(unittest.TestCase):
             response = self.c.get("/tg/task/" + token)
             self.assertEqual(response.status_code, 302)
             returned = self.c.get("/g/testgate", headers={
-                "Referer": "https://shrinki.cc/x",
+                "Referer": "https://vplink.in/x",
                 "CF-Connecting-IP": "1.2.3.4",
             })
             self.assertEqual(returned.status_code, 302)

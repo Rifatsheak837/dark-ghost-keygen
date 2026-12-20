@@ -108,6 +108,15 @@ class WalletTests(unittest.TestCase):
         self.assertFalse(self.wallet.abuse_blocked("9", 1005 + 1800 + 1))
         self.assertFalse(self.wallet.bump_abuse("9", 1005 + 1800 + 2))
 
+    def test_keys_list_and_expiry_cleanup(self):
+        self.wallet.add_key("7", "DARK-AAA", "6h", 6, 1000, 4600)
+        self.wallet.add_key("7", "DARK-BBB", "24h", 24, 1000, 100000)
+        active = self.wallet.list_keys("7", 2000)
+        self.assertEqual([row["key"] for row in active], ["DARK-AAA", "DARK-BBB"])
+        active = self.wallet.list_keys("7", 5000)
+        self.assertEqual([row["key"] for row in active], ["DARK-BBB"])
+        self.assertIsNone(self.wallet._get("keys/7/DARK-AAA"))
+
 
 if __name__ == "__main__":
     unittest.main()

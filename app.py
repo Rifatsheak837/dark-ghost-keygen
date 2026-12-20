@@ -731,6 +731,7 @@ def tg_buy_key(tg_id, plan, now):
         return {"ok": False, "error": "backend"}
     try:
         store.managed_add("tg:%s" % tg_id, key, expires_at, now + MANAGED_KEY_TTL_SECONDS)
+        wallet.add_key(tg_id, key, plan, hours, now, expires_at)
     except Exception:  # noqa: BLE001 - the key exists; still hand it over
         log.exception("could not record managed key")
     return {
@@ -928,6 +929,8 @@ def api_buy():
         # Key by device so the "Your keys" display window is independent of the
         # season's own expiry.
         store.managed_add(device, key, expires_at, display_until)
+        if tg_id:
+            wallet.add_key(tg_id, key, plan, hours, now, expires_at)
     except Exception:  # noqa: BLE001 - the key exists; still hand it over
         log.exception("could not record managed key")
     return jsonify({

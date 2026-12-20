@@ -190,6 +190,49 @@ class Wallet:
             return False
         return int(record.get("blocked_until") or 0) > int(now)
 
+    # purchased keys (for /mykeys) ----------------------------------------- #
+    def add_key(self, tg_id, key, plan, hours, created_at, expires_at):
+        if not self.enabled:
+            return
+        with self._lock:
+            self._patch({
+                "keys/%s/%s" % (tg_id, key): {
+                    "plan": plan,
+                    "hours": int(hours),
+                    "created_at": int(created_at),
+                    "expires_at": int(expires_at),
+                },
+            })
+
+    def list_keys(self, tg_id, now):
+        """Active keys for this user, newest expiry first; expired ones are deleted."""
+        if not self.enabled:
+            return []
+        now = int(now)
+        data = self._get("keys/%s" % tg_id) or {}
+        if not isinstance(data, dict):
+            return []
+        active = []
+        stale = []
+        for key, meta in data.items():
+            meta = meta if isinstance(meta, dict) else {}
+            expires_at = int(meta.get("expires_at") or 0)
+            if expires_at > now:
+                active.append({
+                    "key": key,
+                    "plan": meta.get("plan") or "",
+                    "hours": int(meta.get("hours") or 0),
+                    "created_at": int(meta.get("created_at") or 0),
+                    "expires_at": expires_at,
+                })
+            else:
+                stale.append(key)
+        if stale:
+            with self._lock:
+                self._patch({"keys/%s/%s" % (tg_id, key): None for key in stale})
+        active.sort(key=lambda row: row["expires_at"])
+        return active
+
     def spend(self, tg_id, cost, now, reason="buy", ref=""):
         if not self.enabled:
             raise RuntimeError("wallet is not configured")

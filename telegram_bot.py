@@ -118,15 +118,16 @@ def keyboard(rows):
 def menu_keyboard():
     return keyboard([
         [btn_cb("Get Key", "key"), btn_cb("Buy", "buy")],
-        [btn_cb("Profile", "profile"), btn_cb("Help", "help")],
+        [btn_cb("My Keys", "mykeys"), btn_cb("Profile", "profile")],
+        [btn_cb("Help", "help")],
     ])
 
 
 def join_keyboard():
+    # Every button is a callback; the handler opens the channel link.
     rows = []
-    for channel in channels():
-        url = channel.get("url") or ("https://t.me/" + channel["chat"].lstrip("@"))
-        rows.append([btn_url(channel.get("label") or channel["chat"], url)])
+    for index, channel in enumerate(channels()):
+        rows.append([btn_cb(channel.get("label") or channel["chat"], "ch:%d" % index)])
     rows.append([btn_cb("I've joined — Continue", "check")])
     return keyboard(rows)
 
@@ -176,11 +177,13 @@ def edit_message(chat_id, message_id, text, keyboard_markup=None, parse_mode=Non
     return tg_api("editMessageText", payload)
 
 
-def answer_callback(callback_id, text=None, show_alert=False):
+def answer_callback(callback_id, text=None, show_alert=False, url=None):
     payload = {"callback_query_id": callback_id}
     if text:
         payload["text"] = text[:200]
         payload["show_alert"] = bool(show_alert)
+    if url:
+        payload["url"] = url
     return tg_api("answerCallbackQuery", payload)
 
 
@@ -247,6 +250,7 @@ def help_text():
         "Help\n\n"
         "Get Key — 15-minute task link\n"
         "Buy — buy a key with DGC\n"
+        "My Keys — your active keys and expiry\n"
         "Profile — balance and tasks\n\n"
         "Rules: each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
     )
@@ -301,6 +305,22 @@ def _profile_text(status, sender):
         lines.append("Rest: %s" % _fmt_left(status["block_seconds_left"]))
     else:
         lines.append("Tasks left: %d" % status["tasks_left"])
+    return "\n".join(lines)
+
+
+def _mykeys_text(keys, now):
+    if not keys:
+        return "My Keys\n\nNo active keys."
+    lines = ["My Keys (%d)" % len(keys), ""]
+    for index, row in enumerate(keys[:10], 1):
+        expires_at = int(row.get("expires_at") or 0)
+        expires = time.strftime("%d %b %Y, %H:%M UTC", time.gmtime(expires_at))
+        left = _fmt_left(expires_at - int(now))
+        lines.append("%d. %s" % (index, row.get("key")))
+        lines.append("   Expires: %s (%s left)" % (expires, left))
+    if len(keys) > 10:
+        lines.append("")
+        lines.append("+ %d more" % (len(keys) - 10))
     return "\n".join(lines)
 
 
@@ -416,7 +436,7 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         return
     tg_id = str(int(tg_id))
     command = text.split()[0].split("@")[0].lower()
-    known_commands = ("/start", "/getkey", "/buy", "/profile", "/help")
+    known_commands = ("/start", "/getkey", "/buy", "/mykeys", "/profile", "/help")
     if command not in known_commands:
         # Anything that is not a known command is ignored (no reply, no API
         # call). A burst of random messages puts the user in a 30-minute rest.
@@ -455,6 +475,12 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         send_message(chat_id, task_text(), task_keyboard(url))
     elif command == "/buy":
         send_message(chat_id, buy_text(status), buy_keyboard())
+    elif command == "/mykeys":
+        if not wallet.enabled:
+            send_message(chat_id, "Wallet is unavailable. Try again later.")
+            return
+        keys = wallet.list_keys(tg_id, now)
+        send_message(chat_id, _mykeys_text(keys, now), back_keyboard())
     elif command == "/profile":
         if not wallet.enabled:
             send_message(chat_id, "Wallet is unavailable. Try again later.")
@@ -502,6 +528,22 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         _show(chat_id, message_id, text, back_keyboard())
         return
 
+    if data.startswith("ch:"):
+        channel_list = channels()
+        try:
+            index = int(data.split(":", 1)[1])
+        except ValueError:
+            index = -1
+        if 0 <= index < len(channel_list):
+            channel = channel_list[index]
+            url = channel.get("url") or ("https://t.me/" + channel["chat"].lstrip("@"))
+            result = answer_callback(callback_id, url=url)
+            if not result.get("ok"):
+                answer_callback(callback_id, url, True)
+        else:
+            answer_callback(callback_id, "Channel not found.", True)
+        return
+
     if data == "menu":
         answer_callback(callback_id)
         _show(chat_id, message_id, welcome_text(), menu_keyboard())
@@ -538,6 +580,10 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
             answer_callback(callback_id, "Could not create the key. Coins refunded.", True)
         else:
             answer_callback(callback_id, "That plan is unavailable.", True)
+    elif data == "mykeys":
+        answer_callback(callback_id)
+        keys = wallet.list_keys(tg_id, now)
+        _show(chat_id, message_id, _mykeys_text(keys, now), back_keyboard())
     elif data == "profile":
         answer_callback(callback_id)
         _show(chat_id, message_id, _profile_text(status, sender), back_keyboard())

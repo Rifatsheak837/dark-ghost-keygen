@@ -186,6 +186,11 @@ class TelegramFlow(unittest.TestCase):
             self.assertIn("within 15 minutes", edit["text"])
 
             calls.clear()
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="ch:0")}, headers=headers)
+            answers = [p for m, p in calls if m == "answerCallbackQuery"]
+            self.assertTrue(answers and answers[-1].get("url") == "https://t.me/darkff62")
+
+            calls.clear()
             state["member"] = False
             self.c.post("/tg/webhook", json={"callback_query": dict(base, data="check")}, headers=headers)
             self.assertTrue(any(m == "answerCallbackQuery" and p.get("show_alert") for m, p in calls))
@@ -239,6 +244,12 @@ class TelegramFlow(unittest.TestCase):
             self.assertIn("Key purchased", edit["text"])
             self.assertIn("<code>DARK-", edit["text"])
             self.assertEqual(dg.wallet.balance("123"), 0)
+
+            calls.clear()
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="mykeys")}, headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("My Keys (1)", edit["text"])
+            self.assertIn("DARK-", edit["text"])
 
             calls.clear()
             self.c.post("/tg/webhook", json={"callback_query": dict(base, data="buy:24h")}, headers=headers)

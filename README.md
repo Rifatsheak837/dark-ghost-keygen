@@ -219,7 +219,7 @@ The bot is button-driven: after `/start` it shows an inline keyboard
   (`check`), which re-checks membership and opens the menu.
 - `My Keys` / `/mykeys` — lists the user's active keys with expiry and time
   left; expired keys are removed from the list automatically.
-- Any message or button press during the rest returns the remaining time.
+- During the rest, only Get Key (button or `/getkey`) returns the remaining time; Buy, My Keys, Profile and Help stay usable.
 - Unknown text messages are ignored completely (no reply, no API call). Five
   random non-command messages within 10 minutes put the user in a 30-minute
   silent rest (`wallet.py` `bump_abuse`); commands and buttons are ignored until

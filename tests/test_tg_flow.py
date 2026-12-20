@@ -114,14 +114,46 @@ class TelegramFlow(unittest.TestCase):
             text = [p for m, p in calls if m == "sendMessage"][-1]["text"]
             self.assertIn("DGC: 1", text)
             self.assertIn("Tasks total: 1", text)
+            self.assertIn("Tasks this round: 1/3", text)
+            self.assertIn("Tasks left: 2", text)
 
-            calls.clear()
             now = dg.now_ts()
             dg.wallet._patch({
                 "accounts/123/window_start": now,
                 "accounts/123/blocked_until": now + 3600,
             })
+            calls.clear()
             self.c.post("/tg/webhook", json=profile,
+                        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
+            text = [p for m, p in calls if m == "sendMessage"][-1]["text"]
+            self.assertIn("Tasks this round: 1/3", text)
+            self.assertIn("Rest:", text)
+
+            calls.clear()
+            buy_cmd = {
+                "message": {
+                    "message_id": 3,
+                    "chat": {"id": 9},
+                    "from": {"id": 123, "first_name": "Test", "username": "tester"},
+                    "text": "/buy",
+                }
+            }
+            self.c.post("/tg/webhook", json=buy_cmd,
+                        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
+            buy_message = [p for m, p in calls if m == "sendMessage"][-1]
+            self.assertIn("Choose a key to buy", buy_message["text"])
+            self.assertNotIn("Try again in", buy_message["text"])
+
+            calls.clear()
+            getkey = {
+                "message": {
+                    "message_id": 4,
+                    "chat": {"id": 9},
+                    "from": {"id": 123, "first_name": "Test", "username": "tester"},
+                    "text": "/getkey",
+                }
+            }
+            self.c.post("/tg/webhook", json=getkey,
                         headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"})
             text = [p for m, p in calls if m == "sendMessage"][-1]["text"]
             self.assertIn("Try again in", text)
@@ -210,9 +242,21 @@ class TelegramFlow(unittest.TestCase):
                 "accounts/123/window_start": now,
                 "accounts/123/blocked_until": now + 3600,
             })
+            # Profile and Buy still work during the rest; only Get Key shows the timer.
             self.c.post("/tg/webhook", json={"callback_query": dict(base, data="profile")}, headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Profile", edit["text"])
+            self.assertIn("Rest:", edit["text"])
+            calls.clear()
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="buy")}, headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Choose a key to buy", edit["text"])
+            calls.clear()
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="key")}, headers=headers)
             answers = [p for m, p in calls if m == "answerCallbackQuery"]
             self.assertTrue(answers and "Try again in" in answers[-1]["text"])
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Try again in", edit["text"])
         finally:
             telegram_bot.tg_api = original
 

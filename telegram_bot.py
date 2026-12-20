@@ -428,10 +428,12 @@ _ERROR_TEXT = {
 
 def notify_result(chat_id, credited, balance, blocked_seconds=0):
     """Sent by the gateway when a Telegram user returns from a sponsor."""
-    if blocked_seconds > 0:
+    if blocked_seconds > 0 and credited:
         text = "Task complete.\n+1 DGC\nBalance: %s\n\n%s" % (
             fmt_dgc(balance), _block_text(blocked_seconds),
         )
+    elif blocked_seconds > 0:
+        text = "%s\nBalance: %s" % (_block_text(blocked_seconds), fmt_dgc(balance))
     elif credited:
         text = "Task complete.\n+1 DGC\nBalance: %s" % fmt_dgc(balance)
     else:
@@ -533,9 +535,6 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
             wallet.attach_referral(tg_id, payload, now)
         wallet.touch(tg_id, first_name, username, now)
         status = wallet.status(tg_id, now)
-        if status["block_seconds_left"] > 0:
-            send_message(chat_id, _block_text(status["block_seconds_left"]))
-            return
     else:
         status = None
 
@@ -553,6 +552,9 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
     elif command == "/getkey":
         if not wallet.enabled:
             send_message(chat_id, "Wallet is unavailable. Try again later.")
+            return
+        if status["block_seconds_left"] > 0:
+            send_message(chat_id, _block_text(status["block_seconds_left"]))
             return
         if missing_channels(tg_id):
             send_message(chat_id, join_text(), join_keyboard())
@@ -622,16 +624,16 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         return
     wallet.touch(tg_id, first_name, username, now)
     status = wallet.status(tg_id, now)
-    if status["block_seconds_left"] > 0:
-        text = _block_text(status["block_seconds_left"])
-        answer_callback(callback_id, text, True)
-        _show(chat_id, message_id, text, back_keyboard())
-        return
 
     if data == "menu":
         answer_callback(callback_id)
         _show(chat_id, message_id, welcome_text(), menu_keyboard())
     elif data == "key":
+        if status["block_seconds_left"] > 0:
+            text = _block_text(status["block_seconds_left"])
+            answer_callback(callback_id, text, True)
+            _show(chat_id, message_id, text, back_keyboard())
+            return
         if missing_channels(tg_id):
             answer_callback(callback_id, "Join all three channels first.", True)
             _show(chat_id, message_id, join_text(), join_keyboard())

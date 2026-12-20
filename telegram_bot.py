@@ -22,6 +22,7 @@ import logging
 import os
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 log = logging.getLogger("darkghost.telegram")
@@ -254,7 +255,7 @@ def help_text():
         "Get Key — 15-minute task link\n"
         "Buy — buy a key with DGC\n"
         "My Keys — your active keys and expiry\n"
-        "Profile — balance and tasks\n\n"
+        "Profile — balance, tasks and Refer\n\n"
         "Rules: each verified task earns 1 DGC. Up to 4 tasks, then a 12-hour rest."
     )
 
@@ -300,7 +301,7 @@ def _profile_text(status, sender):
         "",
         "Name: %s" % name,
         "Username: %s" % (("@" + username) if username else "—"),
-        "DGC: %d" % status["balance"],
+        "DGC: %s" % fmt_dgc(status["balance"]),
         "Tasks this round: %d/4" % status["tasks_window"],
         "Tasks total: %d" % status["tasks_total"],
     ]
@@ -309,6 +310,73 @@ def _profile_text(status, sender):
     else:
         lines.append("Tasks left: %d" % status["tasks_left"])
     return "\n".join(lines)
+
+
+def fmt_dgc(value):
+    try:
+        number = round(float(value or 0), 2)
+    except (TypeError, ValueError):
+        number = 0.0
+    text = ("%.2f" % number).rstrip("0").rstrip(".")
+    return text + " DGC"
+
+
+def bot_link():
+    return _env("TELEGRAM_BOT_URL", "https://t.me/Dark_Ghost_Key_bot").rstrip("/")
+
+
+def profile_keyboard():
+    return keyboard([
+        [btn_cb("Refer", "refer")],
+        [btn_cb("Back", "menu")],
+    ])
+
+
+def _refer_text(info, username=""):
+    lines = ["Refer", ""]
+    if info.get("referred_by"):
+        who = info.get("referred_by_username")
+        who = ("@" + who) if who else (info.get("referred_by_name") or "a user")
+        lines.append("Referred by: %s" % who)
+    else:
+        lines.append("Referred by: not referred")
+    lines.append("Referred users: %d" % int(info.get("referrals") or 0))
+    lines.append("")
+    lines.append("Your referral link:")
+    lines.append("%s?start=%s" % (bot_link(), info.get("code") or ""))
+    lines.append("")
+    lines.append("When a new user joins all three channels with your link, you both get 0.5 DGC.")
+    return "\n".join(lines)
+
+
+def _refer_keyboard(code):
+    link = "%s?start=%s" % (bot_link(), code or "")
+    share = "https://t.me/share/url?url=%s&text=%s" % (
+        urllib.parse.quote(link, safe=""),
+        urllib.parse.quote("Join Dark Ghost GetKey and earn DG Coins with me!", safe=""),
+    )
+    return keyboard([
+        [btn_url("Share link", share)],
+        [btn_cb("Back", "menu")],
+    ])
+
+
+def _finish_referral(wallet, tg_id, now):
+    """Credit a verified referral once and notify the referrer."""
+    result = wallet.complete_referral(tg_id, now)
+    if not result:
+        return None
+    try:
+        send_message(
+            result["referrer"],
+            "New referral.\n+%s\nBalance: %s" % (
+                fmt_dgc(result["reward"]), fmt_dgc(result["referrer_balance"]),
+            ),
+            menu_keyboard(),
+        )
+    except Exception:  # noqa: BLE001 - the credit already landed
+        log.warning("could not notify referrer")
+    return result
 
 
 def _mykeys_text(keys, now):
@@ -335,8 +403,8 @@ def _key_bought_text(result):
         "<code>%s</code>\n"
         "Valid for %d hours\n"
         "Expires: %s\n"
-        "Balance: %d DGC"
-    ) % (result.get("key"), hours, expires, int(result.get("balance") or 0))
+        "Balance: %s"
+    ) % (result.get("key"), hours, expires, fmt_dgc(result.get("balance")))
 
 
 def _bought_keyboard():
@@ -360,13 +428,13 @@ _ERROR_TEXT = {
 def notify_result(chat_id, credited, balance, blocked_seconds=0):
     """Sent by the gateway when a Telegram user returns from a sponsor."""
     if blocked_seconds > 0:
-        text = "Task complete.\n+1 DGC\nBalance: %d DGC\n\n%s" % (
-            balance, _block_text(blocked_seconds),
+        text = "Task complete.\n+1 DGC\nBalance: %s\n\n%s" % (
+            fmt_dgc(balance), _block_text(blocked_seconds),
         )
     elif credited:
-        text = "Task complete.\n+1 DGC\nBalance: %d DGC" % balance
+        text = "Task complete.\n+1 DGC\nBalance: %s" % fmt_dgc(balance)
     else:
-        text = "This sponsor was already credited.\nBalance: %d DGC" % balance
+        text = "This sponsor was already credited.\nBalance: %s" % fmt_dgc(balance)
     return send_message(chat_id, text, menu_keyboard())
 
 
@@ -438,8 +506,10 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
     if not chat_id or not tg_id or not text:
         return
     tg_id = str(int(tg_id))
-    command = text.split()[0].split("@")[0].lower()
-    known_commands = ("/start", "/getkey", "/buy", "/mykeys", "/profile", "/help")
+    parts = text.split(None, 1)
+    command = parts[0].split("@")[0].lower()
+    payload = parts[1].strip() if len(parts) > 1 else ""
+    known_commands = ("/start", "/getkey", "/buy", "/mykeys", "/profile", "/refer", "/help")
     if command not in known_commands:
         # Anything that is not a known command is ignored (no reply, no API
         # call). A burst of random messages puts the user in a 30-minute rest.
@@ -450,7 +520,16 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         return
     first_name, username = _sender_fields(sender)
 
+    # A referral link is a /start deep-link payload. Only a brand-new Telegram
+    # user (no account yet) can be attached, and only once.
+    new_user = False
+    if command == "/start" and payload and wallet.enabled:
+        new_user = wallet.is_new_user(tg_id)
+
     if wallet.enabled:
+        if new_user:
+            # Attach before touching so the attach sees the user as brand new.
+            wallet.attach_referral(tg_id, payload, now)
         wallet.touch(tg_id, first_name, username, now)
         status = wallet.status(tg_id, now)
         if status["block_seconds_left"] > 0:
@@ -463,7 +542,13 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         if wallet.enabled and missing_channels(tg_id):
             send_message(chat_id, join_text(), join_keyboard())
             return
-        send_message(chat_id, welcome_text(), menu_keyboard() if wallet.enabled else None)
+        reward = _finish_referral(wallet, tg_id, now) if wallet.enabled else None
+        text_out = welcome_text()
+        if reward:
+            text_out += "\n\nReferral reward: +%s\nBalance: %s" % (
+                fmt_dgc(reward["reward"]), fmt_dgc(reward["new_balance"]),
+            )
+        send_message(chat_id, text_out, menu_keyboard() if wallet.enabled else None)
     elif command == "/getkey":
         if not wallet.enabled:
             send_message(chat_id, "Wallet is unavailable. Try again later.")
@@ -471,6 +556,11 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         if missing_channels(tg_id):
             send_message(chat_id, join_text(), join_keyboard())
             return
+        reward = _finish_referral(wallet, tg_id, now)
+        if reward:
+            send_message(chat_id, "Referral reward: +%s\nBalance: %s" % (
+                fmt_dgc(reward["reward"]), fmt_dgc(reward["new_balance"]),
+            ), menu_keyboard())
         if not _can_make_link(tg_id, now):
             send_message(chat_id, "Too many link requests. Try again in a minute.")
             return
@@ -488,7 +578,13 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         if not wallet.enabled:
             send_message(chat_id, "Wallet is unavailable. Try again later.")
             return
-        send_message(chat_id, _profile_text(status, sender), back_keyboard())
+        send_message(chat_id, _profile_text(status, sender), profile_keyboard())
+    elif command == "/refer":
+        if not wallet.enabled:
+            send_message(chat_id, "Wallet is unavailable. Try again later.")
+            return
+        info = wallet.referral_info(tg_id)
+        send_message(chat_id, _refer_text(info), _refer_keyboard(info["code"]))
     elif command == "/help":
         send_message(chat_id, help_text(), back_keyboard() if wallet.enabled else None)
 
@@ -571,9 +667,13 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         answer_callback(callback_id)
         keys = wallet.list_keys(tg_id, now)
         _show(chat_id, message_id, _mykeys_text(keys, now), back_keyboard())
+    elif data == "refer":
+        answer_callback(callback_id)
+        info = wallet.referral_info(tg_id)
+        _show(chat_id, message_id, _refer_text(info), _refer_keyboard(info["code"]))
     elif data == "profile":
         answer_callback(callback_id)
-        _show(chat_id, message_id, _profile_text(status, sender), back_keyboard())
+        _show(chat_id, message_id, _profile_text(status, sender), profile_keyboard())
     elif data == "help":
         answer_callback(callback_id)
         _show(chat_id, message_id, help_text(), back_keyboard())
@@ -584,7 +684,15 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
             answer_callback(callback_id, "Not joined yet: " + names, True)
             _show(chat_id, message_id, join_text(), join_keyboard())
         else:
-            answer_callback(callback_id, "Channels verified.")
-            _show(chat_id, message_id, welcome_text(), menu_keyboard())
+            reward = _finish_referral(wallet, tg_id, now)
+            if reward:
+                answer_callback(callback_id, "Channels verified. +%s" % fmt_dgc(reward["reward"]))
+                text_out = welcome_text() + "\n\nReferral reward: +%s\nBalance: %s" % (
+                    fmt_dgc(reward["reward"]), fmt_dgc(reward["new_balance"]),
+                )
+            else:
+                answer_callback(callback_id, "Channels verified.")
+                text_out = welcome_text()
+            _show(chat_id, message_id, text_out, menu_keyboard())
     else:
         answer_callback(callback_id, "Unknown action.", True)

@@ -25,6 +25,16 @@ log = logging.getLogger("darkghost.wallet")
 TASK_LIMIT = 4                 # completions before the rest block
 TASK_WINDOW_SECONDS = 12 * 3600
 BLOCK_SECONDS = 12 * 3600      # rest after the 4th completion
+REFERRAL_REWARD = 0.5          # DGC for each side of a successful referral
+REF_WORDS = ("ghost", "dark", "key", "dgc", "shadow", "spirit", "phantom", "specter")
+
+
+def _amount(value):
+    """Balances are stored with up to 2 decimals (0.5 DGC referral rewards)."""
+    try:
+        return round(float(value or 0), 2)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 class Wallet:
@@ -50,10 +60,7 @@ class Wallet:
         if not self.enabled:
             return 0
         account = self._get("accounts/%s" % tg_id) or {}
-        try:
-            return int(account.get("balance") or 0)
-        except (TypeError, ValueError):
-            return 0
+        return _amount(account.get("balance"))
 
     def account(self, tg_id):
         if not self.enabled:
@@ -74,7 +81,7 @@ class Wallet:
         now = int(now)
         with self._lock:
             account = self._get("accounts/%s" % tg_id) or {}
-            balance = int(account.get("balance") or 0)
+            balance = _amount(account.get("balance"))
             blocked_until = int(account.get("blocked_until") or 0)
             if blocked_until > now:
                 return balance, False, "blocked"
@@ -89,7 +96,8 @@ class Wallet:
                 return balance, False, "repeat"
             if len(providers) >= limit:
                 return balance, False, "blocked"
-            new_balance = balance + int(amount)
+            amount = _amount(amount)
+            new_balance = round(balance + amount, 2)
             providers = dict(providers)
             providers[provider] = now
             tasks_total = int(account.get("tasks_total") or 0) + 1
@@ -103,7 +111,7 @@ class Wallet:
                 "accounts/%s/tasks_total" % tg_id: tasks_total,
                 "accounts/%s/blocked_until" % tg_id: next_block,
                 "ledger/%s/%s" % (tg_id, entry): {
-                    "delta": int(amount),
+                    "delta": amount,
                     "reason": "sponsor",
                     "ref": provider,
                     "at": now,
@@ -116,7 +124,7 @@ class Wallet:
         """Return the wallet summary the bot needs for /profile and blocking."""
         now = int(now)
         account = self.account(tg_id) if self.enabled else {}
-        balance = int(account.get("balance") or 0)
+        balance = _amount(account.get("balance"))
         blocked_until = int(account.get("blocked_until") or 0)
         if blocked_until <= now:
             blocked_until = 0
@@ -144,15 +152,167 @@ class Wallet:
         return self.status(tg_id, now)["block_seconds_left"] > 0
 
     def touch(self, tg_id, first_name, username, now):
-        """Store the Telegram profile fields for /profile (best effort)."""
+        """Store the Telegram profile fields; stamp created_at on first contact."""
         if not self.enabled:
             return
         with self._lock:
-            self._patch({
+            account = self._get("accounts/%s" % tg_id) or {}
+            updates = {
                 "accounts/%s/first_name" % tg_id: first_name or "",
                 "accounts/%s/username" % tg_id: username or "",
                 "accounts/%s/updated_at" % tg_id: int(now),
+            }
+            if not isinstance(account, dict) or not account.get("created_at"):
+                updates["accounts/%s/created_at" % tg_id] = int(now)
+            self._patch(updates)
+
+    # referrals ------------------------------------------------------------- #
+    def is_new_user(self, tg_id):
+        """True only before the first bot contact (no account node yet)."""
+        if not self.enabled:
+            return False
+        account = self.account(tg_id)
+        return not account
+
+    def ensure_ref_code(self, tg_id):
+        """Return this user's unique referral code (12 digits + a word)."""
+        if not self.enabled:
+            return ""
+        tg_id = str(tg_id)
+        with self._lock:
+            account = self._get("accounts/%s" % tg_id) or {}
+            code = account.get("ref_code") if isinstance(account, dict) else None
+            if code:
+                if str(self._get("refcodes/%s" % code) or "") != tg_id:
+                    self._patch({"refcodes/%s" % code: tg_id})
+                return code
+            for _ in range(20):
+                code = "%012d%s" % (secrets.randbelow(10 ** 12), secrets.choice(REF_WORDS))
+                if not self._get("refcodes/%s" % code):
+                    break
+            else:
+                raise RuntimeError("could not allocate a referral code")
+            self._patch({
+                "accounts/%s/ref_code" % tg_id: code,
+                "refcodes/%s" % code: tg_id,
             })
+            return code
+
+    def attach_referral(self, tg_id, code, now):
+        """Remember the referrer for a new user. First link wins; never overwrite."""
+        if not self.enabled or not code:
+            return False
+        tg_id = str(tg_id)
+        code = str(code).strip()
+        if len(code) > 40:
+            return False
+        with self._lock:
+            account = self._get("accounts/%s" % tg_id)
+            # Only a brand-new user (no account node yet) can be referred.
+            if isinstance(account, dict) and account:
+                return False
+            if self._get("pending/%s" % tg_id):
+                return False
+            referrer = self._get("refcodes/%s" % code)
+            if not referrer:
+                return False
+            referrer = str(referrer)
+            if referrer == tg_id:
+                return False
+            referrer_account = self._get("accounts/%s" % referrer) or {}
+            if not isinstance(referrer_account, dict) or not referrer_account:
+                return False
+            self._patch({
+                "pending/%s" % tg_id: {
+                    "referrer": referrer,
+                    "code": code,
+                    "at": int(now),
+                },
+            })
+            return True
+
+    def complete_referral(self, tg_id, now):
+        """Credit both sides once after the new user joins all channels.
+
+        Returns ``{referrer, reward, new_balance, referrer_balance}`` or None.
+        Idempotent: pending is cleared and ``referred_by`` is written atomically.
+        """
+        if not self.enabled:
+            return None
+        tg_id = str(tg_id)
+        now = int(now)
+        with self._lock:
+            pending = self._get("pending/%s" % tg_id)
+            if not isinstance(pending, dict) or not pending.get("referrer"):
+                return None
+            referrer = str(pending.get("referrer"))
+            account = self._get("accounts/%s" % tg_id) or {}
+            if (not isinstance(account, dict) or account.get("referred_by")
+                    or referrer == tg_id):
+                self._patch({"pending/%s" % tg_id: None})
+                return None
+            referrer_account = self._get("accounts/%s" % referrer) or {}
+            if not isinstance(referrer_account, dict) or not referrer_account:
+                self._patch({"pending/%s" % tg_id: None})
+                return None
+            reward = REFERRAL_REWARD
+            new_balance = round(_amount(account.get("balance")) + reward, 2)
+            referrer_balance = round(_amount(referrer_account.get("balance")) + reward, 2)
+            referrer_count = int(referrer_account.get("referrals") or 0) + 1
+            entry_new = "%d-%s" % (int(now * 1000), secrets.token_hex(3))
+            entry_ref = "%d-%s" % (int(now * 1000) + 1, secrets.token_hex(3))
+            self._patch({
+                "accounts/%s/balance" % tg_id: new_balance,
+                "accounts/%s/referred_by" % tg_id: referrer,
+                "accounts/%s/referred_at" % tg_id: now,
+                "accounts/%s/updated_at" % tg_id: now,
+                "accounts/%s/balance" % referrer: referrer_balance,
+                "accounts/%s/referrals" % referrer: referrer_count,
+                "accounts/%s/updated_at" % referrer: now,
+                "referrals/%s" % tg_id: {"referrer": referrer, "at": now, "reward": reward},
+                "ledger/%s/%s" % (tg_id, entry_new): {
+                    "delta": reward,
+                    "reason": "referral",
+                    "ref": referrer,
+                    "at": now,
+                    "balance": new_balance,
+                },
+                "ledger/%s/%s" % (referrer, entry_ref): {
+                    "delta": reward,
+                    "reason": "referral",
+                    "ref": tg_id,
+                    "at": now,
+                    "balance": referrer_balance,
+                },
+                "pending/%s" % tg_id: None,
+            })
+            return {
+                "referrer": referrer,
+                "reward": reward,
+                "new_balance": new_balance,
+                "referrer_balance": referrer_balance,
+            }
+
+    def referral_info(self, tg_id):
+        if not self.enabled:
+            return {"code": "", "referred_by": "", "referred_by_username": "",
+                    "referred_by_name": "", "referrals": 0}
+        tg_id = str(tg_id)
+        account = self.account(tg_id)
+        referrer = str(account.get("referred_by") or "")
+        referrer_username = ""
+        referrer_name = ""
+        if referrer:
+            ref_account = self.account(referrer)
+            referrer_username = ref_account.get("username") or ""
+            referrer_name = ref_account.get("first_name") or ""
+        return {
+            "code": self.ensure_ref_code(tg_id),
+            "referred_by": referrer,
+            "referred_by_username": referrer_username,
+            "referred_by_name": referrer_name,
+            "referrals": int(account.get("referrals") or 0),
+        }
 
     # anti-harassment: random non-command messages are ignored and blocked
     def bump_abuse(self, tg_id, now, limit=5, window_seconds=600, block_seconds=1800):
@@ -236,13 +396,13 @@ class Wallet:
     def spend(self, tg_id, cost, now, reason="buy", ref=""):
         if not self.enabled:
             raise RuntimeError("wallet is not configured")
-        cost = int(cost)
+        cost = _amount(cost)
         with self._lock:
             account = self._get("accounts/%s" % tg_id) or {}
-            balance = int(account.get("balance") or 0)
+            balance = _amount(account.get("balance"))
             if balance < cost:
                 return False
-            new_balance = balance - cost
+            new_balance = round(balance - cost, 2)
             entry = "%d-%s" % (int(now * 1000), secrets.token_hex(3))
             self._patch({
                 "accounts/%s/balance" % tg_id: new_balance,
@@ -260,11 +420,11 @@ class Wallet:
     def refund(self, tg_id, amount, now, reason="refund", ref=""):
         if not self.enabled:
             raise RuntimeError("wallet is not configured")
-        amount = int(amount)
+        amount = _amount(amount)
         with self._lock:
             account = self._get("accounts/%s" % tg_id) or {}
-            balance = int(account.get("balance") or 0)
-            new_balance = balance + amount
+            balance = _amount(account.get("balance"))
+            new_balance = round(balance + amount, 2)
             entry = "%d-%s" % (int(now * 1000), secrets.token_hex(3))
             self._patch({
                 "accounts/%s/balance" % tg_id: new_balance,

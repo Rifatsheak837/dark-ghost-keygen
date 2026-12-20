@@ -117,6 +117,43 @@ class WalletTests(unittest.TestCase):
         self.assertEqual([row["key"] for row in active], ["DARK-BBB"])
         self.assertIsNone(self.wallet._get("keys/7/DARK-AAA"))
 
+    def test_referral_flow_and_idempotency(self):
+        self.wallet.touch("100", "Ref", "referrer", 1000)
+        code = self.wallet.ensure_ref_code("100")
+        self.assertRegex(code, r"^\d{12}[a-z]+$")
+
+        # an existing user can never be referred
+        self.wallet.touch("200", "Old", "olduser", 1000)
+        self.assertFalse(self.wallet.is_new_user("200"))
+        self.assertFalse(self.wallet.attach_referral("200", code, 1001))
+        self.assertIsNone(self.wallet.complete_referral("200", 1002))
+
+        # a new user through the link (attach happens before the first touch)
+        self.assertTrue(self.wallet.is_new_user("300"))
+        self.assertTrue(self.wallet.attach_referral("300", code, 1001))
+        self.wallet.touch("300", "New", "newuser", 1000)
+        self.assertFalse(self.wallet.attach_referral("100", code, 1001))  # self
+        result = self.wallet.complete_referral("300", 1002)
+        self.assertEqual(result["reward"], 0.5)
+        self.assertEqual(self.wallet.balance("300"), 0.5)
+        self.assertEqual(self.wallet.balance("100"), 0.5)
+        self.assertEqual(self.wallet.referral_info("100")["referrals"], 1)
+
+        # no double reward, no second referrer
+        self.assertIsNone(self.wallet.complete_referral("300", 1003))
+        self.assertFalse(self.wallet.attach_referral("300", code, 1004))
+        self.assertEqual(self.wallet.balance("100"), 0.5)
+        info = self.wallet.referral_info("300")
+        self.assertEqual(info["referred_by"], "100")
+        self.assertEqual(info["referred_by_username"], "referrer")
+
+        # two referrals = 1 DGC for the referrer
+        self.assertTrue(self.wallet.attach_referral("400", code, 2001))
+        self.wallet.touch("400", "New2", "new2", 2000)
+        self.wallet.complete_referral("400", 2002)
+        self.assertEqual(self.wallet.balance("100"), 1.0)
+        self.assertEqual(self.wallet.referral_info("100")["referrals"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

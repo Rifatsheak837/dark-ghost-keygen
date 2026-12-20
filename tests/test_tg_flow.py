@@ -352,6 +352,75 @@ class TelegramFlow(unittest.TestCase):
         finally:
             telegram_bot.tg_api = original
 
+    def test_referral_deeplink_and_rewards(self):
+        original = telegram_bot.tg_api
+        calls = []
+        state = {"member": False}
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            if method == "getChatMember":
+                return {"ok": True, "result": {"status": "member" if state["member"] else "left"}}
+            return {"ok": True}
+
+        telegram_bot.tg_api = fake_api
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"}
+        try:
+            now = dg.now_ts()
+            dg.wallet.touch("100", "Ref", "referrer", now)
+            code = dg.wallet.ensure_ref_code("100")
+
+            update = {
+                "message": {
+                    "message_id": 1,
+                    "chat": {"id": 300, "type": "private"},
+                    "from": {"id": 300, "first_name": "New", "username": "newuser"},
+                    "text": "/start " + code,
+                }
+            }
+            self.c.post("/tg/webhook", json=update, headers=headers)
+            self.assertTrue(dg.wallet._get("pending/300"))
+            self.assertEqual(dg.wallet.balance("300"), 0)
+            self.assertEqual(dg.wallet.balance("100"), 0)
+
+            state["member"] = True
+            callback = {
+                "callback_query": {
+                    "id": "c1",
+                    "from": {"id": 300, "first_name": "New", "username": "newuser"},
+                    "message": {"message_id": 10, "chat": {"id": 300, "type": "private"}},
+                    "data": "check",
+                }
+            }
+            self.c.post("/tg/webhook", json=callback, headers=headers)
+            self.assertEqual(dg.wallet.balance("300"), 0.5)
+            self.assertEqual(dg.wallet.balance("100"), 0.5)
+            info = dg.wallet.referral_info("300")
+            self.assertEqual(info["referred_by"], "100")
+            self.assertEqual(info["referred_by_username"], "referrer")
+
+            calls.clear()
+            refer = {
+                "callback_query": {
+                    "id": "c2",
+                    "from": {"id": 300, "first_name": "New", "username": "newuser"},
+                    "message": {"message_id": 11, "chat": {"id": 300, "type": "private"}},
+                    "data": "refer",
+                }
+            }
+            self.c.post("/tg/webhook", json=refer, headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Referred by: @referrer", edit["text"])
+            self.assertIn("Referred users: 0", edit["text"])
+            self.assertIn("?start=" + info["code"], edit["text"])
+
+            # already referred user cannot get referred again
+            self.c.post("/tg/webhook", json=update, headers=headers)
+            self.assertEqual(dg.wallet.balance("300"), 0.5)
+            self.assertEqual(dg.wallet.balance("100"), 0.5)
+        finally:
+            telegram_bot.tg_api = original
+
 
 if __name__ == "__main__":
     unittest.main()

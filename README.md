@@ -204,7 +204,13 @@ The bot is button-driven: after `/start` it shows an inline keyboard
 - `Buy` / `/buy` — three callback buttons (6 Hours - 1 DGC, 12 Hours - 2 DGC,
   24 Hours - 3 DGC). Tapping one spends DGC and issues the key directly in the
   chat (code block + expiry + balance); no website visit.
-- `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total.
+- `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total,
+  plus a **Refer** button.
+- `Refer` / `/refer` — shows who referred you (their @username), how many users
+  you have referred, and your unique link `https://t.me/Dark_Ghost_Key_bot?start=<12digits+word>`
+  with a Share button. When a **new** user opens the link and passes the
+  three-channel check, both get **+0.5 DGC** (two referrals = 1 DGC). A user can
+  be referred only once; existing accounts and self-referrals are rejected.
 - `Help` / `/help` — compact command list.
 - Start text is the friendly emoji welcome; all other messages stay concise.
 - Not joined: the join message has inline **URL buttons** for each channel
@@ -236,8 +242,11 @@ refuses `getChatMember` and the join gate stays closed:
 
 ### Wallet
 
-`darkghostTg/` in Firebase: `accounts/<id>` (balance, tasks, window, block),
-`ledger/<id>/<entry>` (append-only), `links/<nonce>` (single-use). All balance
+`darkghostTg/` in Firebase: `accounts/<id>` (balance, tasks, window, block,
+profile, `ref_code`, `referred_by`, `referrals`), `ledger/<id>/<entry>`
+(append-only), `links/<nonce>` (single-use), `keys/<id>/<key>` (purchased keys),
+`refcodes/<code>` (code → referrer), `pending/<id>` (unverified referral),
+`referrals/<new_id>` (completed referral log), `abuse/<id>` (spam rest). All balance
 changes run under one process lock and are written in one multi-path update.
 The service runs a single worker; move this to Postgres before scaling out.
 R2 is not used for the live balance — it is a good place for nightly ledger

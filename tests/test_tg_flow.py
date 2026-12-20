@@ -273,6 +273,41 @@ class TelegramFlow(unittest.TestCase):
         finally:
             telegram_bot.tg_api = original
 
+    def test_group_messages_are_ignored(self):
+        original = telegram_bot.tg_api
+        calls = []
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            return {"ok": True}
+
+        telegram_bot.tg_api = fake_api
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"}
+        try:
+            update = {
+                "message": {
+                    "message_id": 1,
+                    "chat": {"id": -100123, "type": "supergroup"},
+                    "from": {"id": 123, "first_name": "Test"},
+                    "text": "hello everyone",
+                }
+            }
+            self.c.post("/tg/webhook", json=update, headers=headers)
+            self.assertEqual(calls, [])
+
+            callback = {
+                "callback_query": {
+                    "id": "g1",
+                    "from": {"id": 123, "first_name": "Test"},
+                    "message": {"message_id": 5, "chat": {"id": -100123, "type": "group"}},
+                    "data": "menu",
+                }
+            }
+            self.c.post("/tg/webhook", json=callback, headers=headers)
+            self.assertEqual([m for m, _ in calls], ["answerCallbackQuery"])
+        finally:
+            telegram_bot.tg_api = original
+
 
 if __name__ == "__main__":
     unittest.main()

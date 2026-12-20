@@ -402,6 +402,13 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
         return
     chat = message.get("chat") or {}
     sender = message.get("from") or {}
+    # The bot only talks in private chats. Group/channel messages are ignored
+    # so it never replies to people chatting in the channels it guards.
+    chat_type = (chat.get("type") or "").lower()
+    if chat_type and chat_type != "private":
+        return
+    if sender.get("is_bot"):
+        return
     chat_id = chat.get("id")
     tg_id = sender.get("id")
     text = (message.get("text") or "").strip()
@@ -461,6 +468,10 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
     sender = callback.get("from") or {}
     message = callback.get("message") or {}
     chat = message.get("chat") or {}
+    chat_type = (chat.get("type") or "").lower()
+    if chat_type and chat_type != "private":
+        answer_callback(callback_id)
+        return
     chat_id = chat.get("id") or sender.get("id")
     message_id = message.get("message_id")
     tg_id = sender.get("id")

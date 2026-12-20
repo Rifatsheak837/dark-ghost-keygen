@@ -266,3 +266,19 @@ would skip verification and let anyone claim coins.
 ```
 https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://dark-ghost-keygen.onrender.com/tg/webhook&secret_token=<TELEGRAM_WEBHOOK_SECRET>&allowed_updates=["message","edited_message","callback_query"]
 ```
+
+
+## Channel reactions (merged from the old reaction-bot service)
+
+The keygen service now also reacts to new posts in the main official channel
+(`@darkff62`, id `-1002959602099`) with a random emoji per bot, using the same
+`BOTS_JSON` bots. Only `channel_post` updates from that channel are handled;
+everything else is ignored. Telegram gets `200` immediately and the reaction
+runs on three background worker threads.
+
+- Webhook: `POST /react/webhook/<slug>` with header
+  `X-Telegram-Bot-Api-Secret-Token: <secret>`.
+- Health: `GET /react/health`.
+- `BOTS_JSON` is the same list format the old service used.
+- The separate `telegram-reaction-bot` Render service is no longer needed once
+  the bots' webhooks point here.

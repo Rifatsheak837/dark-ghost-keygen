@@ -34,6 +34,7 @@ import urllib.request
 from flask import Flask, abort, jsonify, redirect, render_template, request, session
 
 from firebase_db import Firebase, FirebaseError
+from reaction import reaction_bp
 from security import client_ip, new_key
 from store import get_store
 import telegram_bot
@@ -43,6 +44,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("darkghost")
 
 app = Flask(__name__)
+app.register_blueprint(reaction_bp)
 
 
 def _int_env(name, default):
@@ -197,7 +199,7 @@ def request_allowed(ip, now):
 @app.before_request
 def throttle():
     path = request.path
-    if path.startswith("/static/") or path in ("/health", "/robots.txt"):
+    if path.startswith("/static/") or path.startswith("/react/") or path in ("/health", "/robots.txt"):
         return None
     if request_allowed(client_ip(request), now_ts()):
         return None

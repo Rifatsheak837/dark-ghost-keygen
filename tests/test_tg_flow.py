@@ -149,7 +149,9 @@ class TelegramFlow(unittest.TestCase):
             sent = [p for m, p in calls if m == "sendMessage"]
             self.assertTrue(sent)
             self.assertIn("Join all three official channels", sent[-1]["text"])
-            self.assertTrue(sent[-1]["reply_markup"]["inline_keyboard"])
+            rows = sent[-1]["reply_markup"]["inline_keyboard"]
+            self.assertEqual(rows[0][0].get("url"), "https://t.me/darkff62")
+            self.assertEqual(rows[-1][0].get("callback_data"), "check")
         finally:
             telegram_bot.tg_api = original
 
@@ -184,11 +186,6 @@ class TelegramFlow(unittest.TestCase):
             edit = [p for m, p in calls if m == "editMessageText"][-1]
             self.assertIn("/tg/", edit["reply_markup"]["inline_keyboard"][0][0]["url"])
             self.assertIn("within 15 minutes", edit["text"])
-
-            calls.clear()
-            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="ch:0")}, headers=headers)
-            answers = [p for m, p in calls if m == "answerCallbackQuery"]
-            self.assertTrue(answers and answers[-1].get("url") == "https://t.me/darkff62")
 
             calls.clear()
             state["member"] = False

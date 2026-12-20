@@ -207,9 +207,10 @@ The bot is button-driven: after `/start` it shows an inline keyboard
 - `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total.
 - `Help` / `/help` — compact command list.
 - Start text is the friendly emoji welcome; all other messages stay concise.
-- Not joined: the join message has callback buttons for each channel (`ch:N`,
-  opened via `answerCallbackQuery` `url`) plus **I've joined — Continue**
-  (`check` callback), which re-checks membership and opens the menu.
+- Not joined: the join message has inline **URL buttons** for each channel
+  (one tap opens/joins the channel — Telegram rejects channel links in
+  `answerCallbackQuery`) plus an **I've joined — Continue** callback button
+  (`check`), which re-checks membership and opens the menu.
 - `My Keys` / `/mykeys` — lists the user's active keys with expiry and time
   left; expired keys are removed from the list automatically.
 - Any message or button press during the 12-hour rest returns the remaining time.

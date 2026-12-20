@@ -124,10 +124,13 @@ def menu_keyboard():
 
 
 def join_keyboard():
-    # Every button is a callback; the handler opens the channel link.
+    # Telegram rejects channel links in answerCallbackQuery (URL_INVALID), so
+    # channel buttons must be URL buttons to open/join in one tap. The
+    # "I've joined" button stays a callback so the bot can verify membership.
     rows = []
-    for index, channel in enumerate(channels()):
-        rows.append([btn_cb(channel.get("label") or channel["chat"], "ch:%d" % index)])
+    for channel in channels():
+        url = channel.get("url") or ("https://t.me/" + channel["chat"].lstrip("@"))
+        rows.append([btn_url(channel.get("label") or channel["chat"], url)])
     rows.append([btn_cb("I've joined — Continue", "check")])
     return keyboard(rows)
 
@@ -526,22 +529,6 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         text = _block_text(status["block_seconds_left"])
         answer_callback(callback_id, text, True)
         _show(chat_id, message_id, text, back_keyboard())
-        return
-
-    if data.startswith("ch:"):
-        channel_list = channels()
-        try:
-            index = int(data.split(":", 1)[1])
-        except ValueError:
-            index = -1
-        if 0 <= index < len(channel_list):
-            channel = channel_list[index]
-            url = channel.get("url") or ("https://t.me/" + channel["chat"].lstrip("@"))
-            result = answer_callback(callback_id, url=url)
-            if not result.get("ok"):
-                answer_callback(callback_id, url, True)
-        else:
-            answer_callback(callback_id, "Channel not found.", True)
         return
 
     if data == "menu":

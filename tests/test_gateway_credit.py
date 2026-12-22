@@ -1,6 +1,8 @@
 # tests/test_gateway_credit.py
 import unittest
 from tests.helpers import dg, MemoryStore
+from tests.test_tg_wallet import FakeFirebase
+from wallet import Wallet
 
 BROWSER = {
     "Sec-Fetch-Site": "cross-site",
@@ -66,13 +68,14 @@ class GatewayCredit(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
-    def test_device_mismatch_no_longer_blocks(self):
+    def test_challenge_device_owns_the_credit(self):
         self._challenge("shrinkme")
         with self.c.session_transaction() as s:
             s["d"] = "other-device"
         self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
-        self.assertEqual(dg.store.season_get("other-device", dg.now_ts())[0], 1)
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+        self.assertIsNone(dg.store.season_get("other-device", dg.now_ts()))
 
     def test_repeat_provider_credits_zero(self):
         self._challenge("shrinkme")
@@ -112,3 +115,21 @@ class GatewayCredit(unittest.TestCase):
         self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+
+    def test_stale_bot_session_does_not_hijack_website_return(self):
+        old_wallet = dg.wallet
+        dg.wallet = Wallet(FakeFirebase(), node="darkghostTg")
+        try:
+            self._challenge("shrinkme")
+            with self.c.session_transaction() as s:
+                s["tg_id"] = "123"  # left over from an earlier bot task
+            r = self.c.get("/g/testgate", headers={
+                "Referer": "https://shrinki.cc/x",
+                "CF-Connecting-IP": "1.2.3.4",
+            })
+            self.assertEqual(r.status_code, 302)
+            self.assertEqual(r.headers["Location"], "/")
+            self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+            self.assertEqual(dg.wallet.balance("123"), 0)
+        finally:
+            dg.wallet = old_wallet

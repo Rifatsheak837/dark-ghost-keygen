@@ -390,14 +390,12 @@ def turnstile_gate():
 
 
 def get_device():
-    """Return this browser's hidden device id, creating it if needed.
+    """Return this browser's hidden website device id, creating it if needed.
 
-    A Telegram link binds the session to ``tg:<id>`` instead, so the persistent
-    wallet, the challenges and the keys all use the same identity.
+    Bot task challenges carry their own ``tg:<id>`` device inside the challenge
+    record, so an old Telegram session cookie can never turn a website visit
+    into a bot return.
     """
-    tg_id = session.get("tg_id")
-    if tg_id and request.path.startswith("/g/"):
-        return "tg:%s" % tg_id
     device = session.get("d")
     if not device:
         device = secrets.token_hex(16)
@@ -958,6 +956,7 @@ def api_human():
 def api_start():
     now = now_ts()
     maybe_cleanup(now)
+    session.pop("tg_id", None)
     device = get_device()
     ip = client_ip(request)
 
@@ -1050,10 +1049,26 @@ def gateway(slug):
 
     now = now_ts()
     maybe_cleanup(now)
-    device = get_device()
     ip = client_ip(request)
-    tg_session = is_tg_device(device)
-    tg_id = tg_id_of(device) if tg_session else None
+
+    # The challenge record owns the identity: website challenges use the
+    # hidden browser device, bot task links use tg:<id>. Never infer the
+    # identity from a stale session cookie, or a website visitor who once used
+    # the bot would be bounced into Telegram instead of back to the site.
+    cid = session.get("pending")
+    row = store.challenge_get(cid) if cid else None
+    if row:
+        c_ip, c_device, c_provider, created_at, expires_at, used_at = row
+        tg_session = is_tg_device(c_device)
+        tg_id = tg_id_of(c_device) if tg_session else None
+        device = None if tg_session else c_device
+    else:
+        session_tg = session.get("tg_id")
+        tg_session = bool(session_tg)
+        tg_id = str(session_tg) if tg_session else None
+        device = None
+        c_ip = c_device = c_provider = None
+        created_at = expires_at = used_at = None
 
     def end(reason=None):
         # Telegram users land back in the bot; normal visitors back on the site.
@@ -1081,13 +1096,9 @@ def gateway(slug):
         return end("return")
     log.info("gateway ok (%s) ip=%s site=%s mode=%s dest=%s sfc=%s ref=%s accept=%s ch=%s ua=%s", why, ip, site, mode, dest, sfc, ref_host, accept, ch_ua, ua)
 
-    cid = session.get("pending")
-    row = store.challenge_get(cid) if cid else None
     if not row:
         session["error"] = "expired"
         return end("expired")
-
-    c_ip, c_device, c_provider, created_at, expires_at, used_at = row
 
     if used_at:
         store.challenge_delete(cid)

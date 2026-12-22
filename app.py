@@ -131,6 +131,9 @@ wallet = Wallet(firebase)
 
 # A Telegram task link and challenge live for 15 minutes (not 30).
 TG_TASK_TTL_SECONDS = _int_env("TG_TASK_TTL_SECONDS", 900)
+# Telegram task returns can be fast (short ad timers); keep a short anti-skip
+# minimum separate from the stricter website minimum.
+TG_MIN_CONFIRM_SECONDS = _int_env("TG_MIN_CONFIRM_SECONDS", 8)
 
 
 def is_tg_device(device):
@@ -745,6 +748,17 @@ def tg_buy_key(tg_id, plan, now):
     }
 
 
+TASK_NOTICE_TEXT = {
+    "return": "We couldn't verify your return from the sponsor.",
+    "expired": "This task link expired before it finished.",
+    "used": "This task was already completed.",
+    "unconfirmed": "The task finished too quickly to verify.",
+    "invalid": "We couldn't verify that sponsor return.",
+    "limit": "Daily task limit reached.",
+    "backend": "The service is temporarily unavailable. Your DGC was not changed.",
+}
+
+
 # --------------------------------------------------------------------------- #
 # routes
 # --------------------------------------------------------------------------- #
@@ -1071,18 +1085,29 @@ def gateway(slug):
         created_at = expires_at = used_at = None
 
     def end(reason=None):
-        # Telegram users land back in the bot; normal visitors back on the site.
+        # Never auto-open Telegram on an error: the user keeps the browser page
+        # and can choose to return to the bot manually. Only a successful task
+        # redirects to the bot.
         if tg_session:
-            if reason:
-                try:
-                    telegram_bot.send_error(tg_id, reason)
-                except Exception:  # noqa: BLE001 - never fail the redirect
-                    log.warning("telegram error notice failed")
-            return redirect(TELEGRAM_BOT_URL)
+            message = TASK_NOTICE_TEXT.get(reason or "invalid", TASK_NOTICE_TEXT["invalid"])
+            return render_template(
+                "task_notice.html",
+                title="Task not completed",
+                message=message,
+                detail="Open the bot to start a fresh task.",
+                bot_url=TELEGRAM_BOT_URL,
+            )
         return redirect("/")
 
     legit, why = return_is_legit()
     ref_host = (urllib.parse.urlparse(request.headers.get("Referer") or "").hostname or "-").lower()
+    mine = (request.host or "").lower().split(":")[0]
+    # Telegram in-app browsers vary in Referer/Sec-Fetch headers (especially on
+    # Android and iOS WebViews). For a bot task link we already have a signed
+    # single-use challenge, so a browser-like return is enough; the challenge
+    # age, TTL and sponsor still have to pass below.
+    if tg_session and not legit and browser_navigation() and ref_host != mine:
+        legit, why = True, "tg-browser"
     site = (request.headers.get("Sec-Fetch-Site") or "-").lower()
     mode = (request.headers.get("Sec-Fetch-Mode") or "-").lower()
     dest = (request.headers.get("Sec-Fetch-Dest") or "-").lower()
@@ -1110,7 +1135,8 @@ def gateway(slug):
         session.pop("pending", None)
         session["error"] = "expired"
         return end("expired")
-    if now - created_at < MIN_CONFIRM_SECONDS:
+    min_confirm = TG_MIN_CONFIRM_SECONDS if tg_session else MIN_CONFIRM_SECONDS
+    if now - created_at < min_confirm:
         # Back too fast: the ad step was skipped. Burn the token so waiting and
         # reloading cannot pass it later.
         store.challenge_delete(cid)
@@ -1124,7 +1150,12 @@ def gateway(slug):
     # is a real browser navigation (browser_navigation in return_is_legit) and
     # arrives inside a short window — a link-resolver bot that hands the link
     # back takes far longer.
-    if why == "cross-site":
+    if tg_session:
+        # The sponsor was chosen when the signed task link created this
+        # challenge. Telegram WebViews often strip/alter headers, so don't
+        # reject the legitimate return for that.
+        provider = c_provider
+    elif why == "cross-site":
         # ShrtFly and VPLink genuinely return headerless for some browsers.
         # ShrinkMe always sends a mapped Referer, so a headerless hit for it
         # is a bypass (the link-resolver bot).
@@ -1276,21 +1307,42 @@ def tg_task(token):
     the wallet and sends the user back to the bot."""
     now = now_ts()
     if not wallet.enabled:
-        return redirect(TELEGRAM_BOT_URL)
-    tg_id = wallet.consume_link(token, now, telegram_bot.link_secret())
+        return render_template(
+            "task_notice.html", title="Task unavailable",
+            message="The wallet is temporarily unavailable.",
+            detail="Open the bot and try again shortly.",
+            bot_url=TELEGRAM_BOT_URL,
+        )
+    tg_id = wallet.open_task_link(token, now, telegram_bot.link_secret())
     if not tg_id:
-        return redirect(TELEGRAM_BOT_URL)
+        return render_template(
+            "task_notice.html", title="Task link expired",
+            message="This task link is expired or invalid.",
+            detail="Open the bot and tap Get Key for a fresh task link.",
+            bot_url=TELEGRAM_BOT_URL,
+        )
     session["tg_id"] = str(tg_id)
     session.pop("d", None)
     session.pop("pending", None)
     session.permanent = True
     status = wallet.status(tg_id, now)
     if status["block_seconds_left"] > 0:
-        return redirect(TELEGRAM_BOT_URL)
+        wait = telegram_bot._fmt_left(status["block_seconds_left"])
+        return render_template(
+            "task_notice.html", title="Task limit reached",
+            message="You have reached the task limit.",
+            detail="Try again in %s, or open the bot to check your profile." % wait,
+            bot_url=TELEGRAM_BOT_URL,
+        )
     providers_done = set(status.get("providers") or [])
     short_url, provider = next_ad_link(providers_done, 0, now)
     if not short_url:
-        return redirect(TELEGRAM_BOT_URL)
+        return render_template(
+            "task_notice.html", title="Task unavailable",
+            message="No sponsor task is available right now.",
+            detail="Open the bot and try again shortly.",
+            bot_url=TELEGRAM_BOT_URL,
+        )
     cid = secrets.token_urlsafe(32)
     store.challenge_add(
         cid, client_ip(request), "tg:%s" % tg_id, provider, now, now + TG_TASK_TTL_SECONDS

@@ -588,6 +588,42 @@ class Wallet:
             self._patch({"links/%s/used_at" % nonce: int(now)})
             return tg_id
 
+    def open_task_link(self, token, now, secret):
+        """Return the tg_id for a valid task link still inside its TTL.
+
+        Unlike ``consume_link``, reopening the same task link is allowed
+        (double tap, browser back/refresh, link prefetch). Each open creates a
+        fresh gateway challenge, so a task still has to be completed normally.
+        """
+        if not self.enabled or not token:
+            return None
+        parts = token.split(".")
+        if len(parts) != 4:
+            return None
+        tg_id, nonce, expires_text, signature = parts
+        if not tg_id.isdigit():
+            return None
+        payload = ".".join(parts[:3])
+        if not hmac.compare_digest(signature, self._sign(secret, payload)):
+            return None
+        try:
+            expires_at = int(expires_text)
+        except ValueError:
+            return None
+        if expires_at < int(now):
+            return None
+        with self._lock:
+            record = self._get("links/%s" % nonce) or {}
+            if not isinstance(record, dict):
+                return None
+            if str(record.get("tg_id") or "") != tg_id:
+                return None
+            if int(record.get("exp") or 0) < int(now):
+                return None
+            if not record.get("used_at"):
+                self._patch({"links/%s/used_at" % nonce: int(now)})
+            return tg_id
+
     def prune_links(self, now):
         """Drop used or expired link records older than an hour."""
         if not self.enabled:

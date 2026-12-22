@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#05060a">
+<title>{{ title }} — Dark Ghost GetKey</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 18px;
+    background:radial-gradient(130% 100% at 50% -25%,#0b0d17 0%,#05060a 52%,#04050a 100%);
+    color:#f3f5f9;font-family:system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  .card{width:100%;max-width:430px;text-align:center;padding:34px 24px 26px;border-radius:24px;
+    border:1px solid rgba(255,255,255,.13);
+    background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.03));
+    box-shadow:0 30px 80px rgba(0,0,0,.45)}
+  h1{margin:0 0 12px;font-size:23px;letter-spacing:-.02em}
+  p{margin:0 0 10px;font-size:14.5px;line-height:1.6;color:rgba(229,235,245,.68)}
+  .detail{font-size:13px;color:rgba(229,235,245,.5)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;margin-top:20px;width:100%;
+    padding:14px 18px;border-radius:14px;background:#f4f6fb;color:#090b11;font-weight:700;
+    font-size:15px;text-decoration:none}
+  .btn:active{transform:translateY(1px)}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  {% if detail %}<p class="detail">{{ detail }}</p>{% endif %}
+  <a class="btn" href="{{ bot_url }}">Open @Dark_Ghost_Key_bot</a>
+</main>
+</body>
+</html>

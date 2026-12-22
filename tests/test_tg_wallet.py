@@ -129,6 +129,13 @@ class WalletTests(unittest.TestCase):
         self.assertIsNone(self.wallet.consume_link(other, 504, "wrong"))
         self.assertIsNone(self.wallet.consume_link(other, 2000, "secret"))
 
+    def test_task_link_can_reopen_until_ttl(self):
+        token = self.wallet.make_link("4", 500, "secret", ttl=600)
+        self.assertEqual(self.wallet.open_task_link(token, 501, "secret"), "4")
+        self.assertEqual(self.wallet.open_task_link(token, 502, "secret"), "4")
+        self.assertIsNone(self.wallet.open_task_link(token, 1200, "secret"))
+        self.assertIsNone(self.wallet.open_task_link(token, 501, "wrong"))
+
     def test_prune_links(self):
         self.wallet.make_link("5", 100, "secret", ttl=1)
         self.assertEqual(self.wallet.prune_links(100 + 3600 + 2), 1)

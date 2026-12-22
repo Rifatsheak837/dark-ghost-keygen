@@ -474,6 +474,51 @@ class TelegramFlow(unittest.TestCase):
             telegram_bot.tg_api = original
 
 
+    def test_task_link_reopens_and_bad_link_shows_notice_not_telegram(self):
+        now = dg.now_ts()
+        token = dg.wallet.make_link("555", now, "link-secret", ttl=600)
+        first = self.c.get("/tg/task/" + token)
+        self.assertEqual(first.status_code, 302)
+        self.assertNotIn(dg.TELEGRAM_BOT_URL, first.headers.get("Location", ""))
+        second = self.c.get("/tg/task/" + token)
+        self.assertEqual(second.status_code, 302)
+        self.assertNotIn(dg.TELEGRAM_BOT_URL, second.headers.get("Location", ""))
+        bad = self.c.get("/tg/task/not-a-valid-token")
+        self.assertEqual(bad.status_code, 200)
+        self.assertNotIn("Location", bad.headers)
+        body = bad.get_data(as_text=True)
+        self.assertIn("Task link expired", body)
+        self.assertIn(dg.TELEGRAM_BOT_URL, body)
+
+    def test_telegram_task_return_is_not_rejected_for_headerless_webview(self):
+        now = dg.now_ts()
+        token = dg.wallet.make_link("556", now, "link-secret", ttl=600)
+        self.c.get("/tg/task/" + token)
+        returned = self.c.get("/g/testgate", headers={
+            "Sec-Fetch-Site": "cross-site",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Dest": "document",
+            "Accept": "text/html",
+            "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/150 Mobile Safari/537.36",
+            "CF-Connecting-IP": "1.2.3.4",
+        })
+        self.assertEqual(returned.status_code, 302)
+        self.assertEqual(returned.headers["Location"], dg.TELEGRAM_BOT_URL)
+        self.assertEqual(dg.wallet.balance("556"), 1)
+
+    def test_telegram_gateway_error_shows_notice_page_not_telegram(self):
+        now = dg.now_ts()
+        token = dg.wallet.make_link("557", now, "link-secret", ttl=600)
+        self.c.get("/tg/task/" + token)
+        # A bare non-browser hit fails validation; it must stay on our notice page.
+        bad = self.c.get("/g/testgate", headers={"CF-Connecting-IP": "1.2.3.4"})
+        self.assertEqual(bad.status_code, 200)
+        self.assertNotIn("Location", bad.headers)
+        body = bad.get_data(as_text=True)
+        self.assertIn("Task not completed", body)
+        self.assertIn(dg.TELEGRAM_BOT_URL, body)
+        self.assertEqual(dg.wallet.balance("557"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

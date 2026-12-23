@@ -1099,14 +1099,20 @@ def gateway(slug):
             )
         return redirect("/")
 
+    is_shrtfly = bool(row and c_provider == "shrtfly")
     legit, why = return_is_legit()
     ref_host = (urllib.parse.urlparse(request.headers.get("Referer") or "").hostname or "-").lower()
     mine = (request.host or "").lower().split(":")[0]
-    # Telegram in-app browsers vary in Referer/Sec-Fetch headers (especially on
-    # Android and iOS WebViews). For a bot task link we already have a signed
-    # single-use challenge, so a browser-like return is enough; the challenge
-    # age, TTL and sponsor still have to pass below.
-    if tg_session and not legit and browser_navigation() and ref_host != mine:
+    # ShrtFly strips the Referer (meta no-referrer) and some browsers omit
+    # Sec-Fetch headers after its in-page redirect, so skip referer/header
+    # verification for ShrtFly challenges. The session challenge, TTL and the
+    # 30-second website minimum time still protect the flow.
+    if is_shrtfly:
+        legit, why = True, "shrtfly"
+    elif tg_session and not legit and browser_navigation() and ref_host != mine:
+        # Telegram in-app browsers vary in Referer/Sec-Fetch headers (especially
+        # on Android and iOS WebViews). For a bot task link we already have a
+        # signed challenge, so a browser-like return is enough.
         legit, why = True, "tg-browser"
     site = (request.headers.get("Sec-Fetch-Site") or "-").lower()
     mode = (request.headers.get("Sec-Fetch-Mode") or "-").lower()
@@ -1150,7 +1156,11 @@ def gateway(slug):
     # is a real browser navigation (browser_navigation in return_is_legit) and
     # arrives inside a short window — a link-resolver bot that hands the link
     # back takes far longer.
-    if tg_session:
+    if is_shrtfly:
+        # ShrtFly return headers are unreliable; the challenge already records
+        # the provider that was offered.
+        provider = c_provider
+    elif tg_session:
         # The sponsor was chosen when the signed task link created this
         # challenge. Telegram WebViews often strip/alter headers, so don't
         # reject the legitimate return for that.

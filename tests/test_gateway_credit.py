@@ -48,11 +48,12 @@ class GatewayCredit(unittest.TestCase):
         self.c.get("/g/testgate", headers={**BROWSER, "CF-Connecting-IP": "1.2.3.4"})
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
 
-    def test_no_referer_without_browser_headers_is_rejected(self):
+    def test_shrtfly_accepts_return_without_referer_or_browser_headers(self):
         self._challenge("shrtfly")
-        self.c.get("/g/testgate", headers={"Sec-Fetch-Site": "cross-site",
-                                           "CF-Connecting-IP": "1.2.3.4"})
-        self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))
+        r = self.c.get("/g/testgate", headers={"CF-Connecting-IP": "1.2.3.4"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(r.headers["Location"], "/")
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
     def test_no_referer_shrtfly_late_still_credits(self):
         self._challenge("shrtfly", age=400)
@@ -99,9 +100,9 @@ class GatewayCredit(unittest.TestCase):
         # A repeat earns nothing and burns no daily slot.
         self.assertEqual(dg.store.rate_get(ip)[1], 1)
 
-    def test_offered_provider_mismatch_is_rejected(self):
-        self._challenge("shrtfly")
-        r = self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
+    def test_offered_provider_mismatch_is_rejected_for_strict_provider(self):
+        self._challenge("shrinkme")
+        r = self.c.get("/g/testgate", headers={"Referer": "https://shrtslug.biz/x",
                                                "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(r.status_code, 302)
         self.assertIsNone(dg.store.season_get("dev", dg.now_ts()))

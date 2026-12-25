@@ -154,6 +154,7 @@
         note("Complete the check to continue.");
         retryBtn(false);
         var c = $("#check"); if (c) c.hidden = true;
+        maybeShowWelcome();
         if (pendingStart) { pendingStart = false; doStart(); }
         return;
       }
@@ -211,6 +212,31 @@
       .catch(function () { if (btn) btn.disabled = false; renderError("shortener"); });
   }
 
+  function maybeShowWelcome() {
+    var modal = document.getElementById("welcome");
+    if (!modal || !humanOK) return;
+    var key = "dg_welcome_v1";
+    try { if (sessionStorage.getItem(key)) return; } catch (e) {}
+    if (!modal.hidden) return;
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("welcome-open");
+    var first = modal.querySelector(".welcome-link");
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
+    function close() {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("welcome-open");
+      try { sessionStorage.setItem(key, "1"); } catch (e) {}
+    }
+    Array.prototype.forEach.call(modal.querySelectorAll("[data-welcome-close]"), function (el) {
+      el.addEventListener("click", close);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !modal.hidden) close();
+    });
+  }
+
   function init() {
     var mode = boot.mode || "idle";
     if ($("#continue")) $("#continue").addEventListener("click", doStart);
@@ -223,6 +249,7 @@
     else show("idle");
 
     if (TURNSTILE_KEY && !humanOK) showCheck();
+    else maybeShowWelcome();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

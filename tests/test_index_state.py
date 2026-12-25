@@ -26,6 +26,17 @@ class IndexState(unittest.TestCase):
             s["d"] = "dev"
         self.assertIn("season", self.c.get("/api/state").get_json())
 
+    def test_website_welcome_dialog_links(self):
+        with self.c.session_transaction() as s:
+            s["d"] = "dev"
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertIn('id="welcome"', html)
+        self.assertIn("Official Channel", html)
+        self.assertIn("GetKey Bot", html)
+        self.assertIn("https://t.me/darkff62", html)
+        self.assertIn("https://t.me/Dark_Ghost_Key_bot", html)
+        self.assertIn("dg_welcome_v1", self.c.get("/static/app.js").get_data(as_text=True))
+
     def test_failure_note_is_rendered(self):
         with self.c.session_transaction() as s:
             s["d"] = "dev"; s["error"] = "unconfirmed"

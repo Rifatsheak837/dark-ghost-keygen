@@ -7,7 +7,7 @@ for k, v in {
     "GATE_MIN_SECONDS": "0", "TG_MIN_CONFIRM_SECONDS": "0",
     "SHRTFLY_LINK": "https://shrtslug.biz/9bddm",
     "SHRINKME_LINK": "https://shrinki.cc/darkghost",
-    "VPLINK_LINK": "https://vplink.in/oQAVic",
+    "AROLINKS_LINK": "https://arolinks.com/b6DM",
     "SWAP_SHRINKME_VPLINK": "0",
 }.items():
     os.environ.setdefault(k, v)

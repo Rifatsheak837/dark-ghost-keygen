@@ -97,7 +97,9 @@ SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9b
 # Shared ad links. They are offered in rotation, so each "Continue" sends the
 # visitor to the next platform and traffic is split across all of them.
 SHRINKME_LINK = (os.environ.get("SHRINKME_LINK") or "https://shrinki.cc/darkghost").strip()
-VPLINK_LINK = (os.environ.get("VPLINK_LINK") or "https://vplink.in/oQAVic").strip()
+# Third sponsor slot: Arolinks replaces Vplink (provider id stays "vplink" for
+# existing challenge/ledger compatibility — no refactor here).
+VPLINK_LINK = (os.environ.get("AROLINKS_LINK") or "https://arolinks.com/b6DM").strip()
 BUY_TELEGRAM = (os.environ.get("BUY_TELEGRAM") or "https://t.me/dark_leader65").strip()
 TELEGRAM_BOT_URL = (os.environ.get("TELEGRAM_BOT_URL") or "https://t.me/Dark_Ghost_Key_bot").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()

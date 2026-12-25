@@ -97,9 +97,8 @@ SHRTFLY_STATIC_URL = (os.environ.get("SHRTFLY_LINK") or "https://shrtslug.biz/9b
 # Shared ad links. They are offered in rotation, so each "Continue" sends the
 # visitor to the next platform and traffic is split across all of them.
 SHRINKME_LINK = (os.environ.get("SHRINKME_LINK") or "https://shrinki.cc/darkghost").strip()
-# Third sponsor slot: Arolinks replaces Vplink (provider id stays "vplink" for
-# existing challenge/ledger compatibility — no refactor here).
-VPLINK_LINK = (os.environ.get("AROLINKS_LINK") or "https://arolinks.com/b6DM").strip()
+VPLINK_LINK = (os.environ.get("VPLINK_LINK") or "https://vplink.in/oQAVic").strip()
+AROLINKS_LINK = (os.environ.get("AROLINKS_LINK") or "https://arolinks.com/b6DM").strip()
 BUY_TELEGRAM = (os.environ.get("BUY_TELEGRAM") or "https://t.me/dark_leader65").strip()
 TELEGRAM_BOT_URL = (os.environ.get("TELEGRAM_BOT_URL") or "https://t.me/Dark_Ghost_Key_bot").strip()
 TURNSTILE_SITE_KEY = (os.environ.get("CF_TURNSTILE_SITE_KEY") or "0x4AAAAAAGlvVkLmB0Z22O16").strip()
@@ -424,13 +423,13 @@ _ad_link_turn = 0
 def ad_links(now=None):
     """Every configured shared ad link, in fixed order.
 
-    ShrinkMe is first, then ShrtFly, then Vplink. The old hourly swap flag is
-    ignored so the order stays stable.
+    ShrinkMe is first, Vplink is second (replaced ShrtFly), and Arolinks is
+    third. The old hourly swap flag is ignored so the order stays stable.
     """
     order = [
         (SHRINKME_LINK, "shrinkme"),
-        (SHRTFLY_STATIC_URL, "shrtfly"),
         (VPLINK_LINK, "vplink"),
+        (AROLINKS_LINK, "arolinks"),
     ]
     return [(url, name) for url, name in order if url]
 
@@ -1171,7 +1170,7 @@ def gateway(slug):
         # ShrtFly and VPLink genuinely return headerless for some browsers.
         # ShrinkMe always sends a mapped Referer, so a headerless hit for it
         # is a bypass (the link-resolver bot).
-        if c_provider not in ("shrtfly", "vplink"):
+        if c_provider not in ("shrtfly", "vplink", "arolinks"):
             store.challenge_delete(cid)
             session.pop("pending", None)
             log.info("gateway blocked (headerless-provider) ip=%s provider=%s age=%ss", ip, c_provider, now - created_at)

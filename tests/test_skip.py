@@ -44,8 +44,8 @@ class SkipLinks(unittest.TestCase):
             dg.SKIP_ENABLED = old
 
     def test_skip_selects_second_and_third_provider(self):
-        self.assertEqual(dg.next_ad_link(set(), 1)[1], "shrtfly")
-        self.assertEqual(dg.next_ad_link(set(), 2)[1], "vplink")
+        self.assertEqual(dg.next_ad_link(set(), 1)[1], "vplink")
+        self.assertEqual(dg.next_ad_link(set(), 2)[1], "arolinks")
 
     def test_skip_page_not_turnstile_gated(self):
         html = self.c.get("/skip1/").get_data(as_text=True)
@@ -62,7 +62,7 @@ class SkipLinks(unittest.TestCase):
         self.assertTrue(r.get_json()["ok"])
         with self.c.session_transaction() as s:
             cid = s["pending"]
-        self.assertEqual(dg.store.challenge_get(cid)[2], "shrtfly")
+        self.assertEqual(dg.store.challenge_get(cid)[2], "vplink")
 
     def test_skip_expires_after_a_minute(self):
         with self.c.session_transaction() as s:

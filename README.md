@@ -254,8 +254,8 @@ exports.
 
 ### Sponsor links
 
-The three sponsor short links (`SHRINKME_LINK`, `SHRTFLY_LINK`, `AROLINKS_LINK`
-— the third slot replaced Vplink) must point to the gateway long URL
+The three sponsor short links (`SHRINKME_LINK`, `VPLINK_LINK`, `AROLINKS_LINK`)
+must point to the gateway long URL
 `https://dark-ghost-keygen.onrender.com/g/<GATE_SLUG>`. The gateway verifies the
 challenge in the user's session, credits DGC and redirects to
 `https://t.me/Dark_Ghost_Key_bot`. Pointing a short link straight at the bot

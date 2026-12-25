@@ -31,12 +31,14 @@ class AdSelection(unittest.TestCase):
         )
 
     def test_next_link_skips_done_providers(self):
-        url, name = dg.next_ad_link({"shrtfly", "shrinkme"})
-        self.assertEqual(name, "vplink")
+        url, name = dg.next_ad_link({"shrinkme", "vplink"})
+        self.assertEqual(name, "arolinks")
+        url, name = dg.next_ad_link({"vplink", "arolinks"})
+        self.assertEqual(name, "shrinkme")
 
     def test_next_link_falls_back_when_all_done(self):
-        url, name = dg.next_ad_link({"shrtfly", "shrinkme", "vplink"})
-        self.assertIn(name, {"shrtfly", "shrinkme", "vplink"})
+        url, name = dg.next_ad_link({"shrinkme", "vplink", "arolinks"})
+        self.assertIn(name, {"shrinkme", "vplink", "arolinks"})
 
     def test_tiers(self):
         self.assertEqual(dg.KEY_TIERS, {
@@ -44,22 +46,22 @@ class AdSelection(unittest.TestCase):
         })
         self.assertEqual((dg.SEASON_TTL_SECONDS, dg.MANAGED_KEY_TTL_SECONDS), (900, 900))
 
-    def test_fixed_order_shrinkme_shrtfly_vplink(self):
+    def test_fixed_order_shrinkme_vplink_arolinks(self):
         old = dg.SWAP_SHRINKME_VPLINK
         dg.SWAP_SHRINKME_VPLINK = False
         try:
             self.assertEqual(
                 [n for _, n in dg.ad_links(now=0)],
-                ["shrinkme", "shrtfly", "vplink"])
+                ["shrinkme", "vplink", "arolinks"])
             self.assertEqual(dg.next_ad_link(set(), 0, 0)[1], "shrinkme")
             # The old hourly flag cannot change the fixed order.
             dg.SWAP_SHRINKME_VPLINK = True
             self.assertEqual(
                 [n for _, n in dg.ad_links(now=0)],
-                ["shrinkme", "shrtfly", "vplink"])
+                ["shrinkme", "vplink", "arolinks"])
             self.assertEqual(
                 [n for _, n in dg.ad_links(now=3600)],
-                ["shrinkme", "shrtfly", "vplink"])
+                ["shrinkme", "vplink", "arolinks"])
             self.assertEqual(dg.next_ad_link(set(), 0, 3600)[1], "shrinkme")
         finally:
             dg.SWAP_SHRINKME_VPLINK = old

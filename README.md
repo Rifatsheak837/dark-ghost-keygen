@@ -53,7 +53,7 @@ work.
 
 ## Rules enforced on the server
 
-- Up to **3 coins per day** — one per sponsor (ShrinkMe, ShrtFly, VPLink),
+- Up to **3 coins per day** — one per sponsor (ShrinkMe first; Vplink/Arolinks swap hourly),
   per public IP. Repeating the same sponsor pays nothing and does not use a
   slot. The 24h key costs all 3 coins; it needs all three sponsors completed.
 - Exceeding the limit **locks that IP for 1 hour**.

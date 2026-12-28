@@ -40,7 +40,6 @@ DEFAULT_CHANNELS = [
 ]
 
 KEY_PRICES = [
-    ("6 Hours", "6h", 1),
     ("12 Hours", "12h", 2),
     ("24 Hours", "24h", 3),
 ]

@@ -23,21 +23,27 @@ class Buy(unittest.TestCase):
         self.assertEqual(dg.store.key_get(r["key"])[1] - dg.store.key_get(r["key"])[0], 12 * 3600)
 
     def test_cannot_double_spend(self):
-        self._coins(1)
-        self.assertTrue(self.c.post("/api/buy", json={"plan": "6h"}, headers=self.h).get_json()["ok"])
-        second = self.c.post("/api/buy", json={"plan": "6h"}, headers=self.h).get_json()
+        self._coins(2)
+        self.assertTrue(self.c.post("/api/buy", json={"plan": "12h"}, headers=self.h).get_json()["ok"])
+        second = self.c.post("/api/buy", json={"plan": "12h"}, headers=self.h).get_json()
         self.assertFalse(second["ok"])
         self.assertEqual(second["error"], "balance")
 
+    def test_six_hour_plan_removed(self):
+        self._coins(2)
+        r = self.c.post("/api/buy", json={"plan": "6h"}, headers=self.h)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()["error"], "plan")
+
     def test_no_human_is_refused(self):
-        self._coins(1)
+        self._coins(2)
         with self.c.session_transaction() as s:
             s["human_until"] = 0
-        self.assertEqual(self.c.post("/api/buy", json={"plan": "6h"}, headers=self.h).status_code, 403)
+        self.assertEqual(self.c.post("/api/buy", json={"plan": "12h"}, headers=self.h).status_code, 403)
 
     def test_issuance_failure_refunds(self):
-        self._coins(1)
+        self._coins(2)
         with unittest.mock.patch.object(dg, "issue_key", return_value=(None, None)):
-            r = self.c.post("/api/buy", json={"plan": "6h"}, headers=self.h).get_json()
+            r = self.c.post("/api/buy", json={"plan": "12h"}, headers=self.h).get_json()
         self.assertFalse(r["ok"])
-        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 2)

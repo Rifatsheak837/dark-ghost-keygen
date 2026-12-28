@@ -89,7 +89,7 @@ SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
 # Purchasable key durations: plan -> (hours, coin cost). Fixed in code, so the
 # server always derives the cost itself and never trusts the client.
-KEY_TIERS = {"6h": (6, 1), "12h": (12, 2), "24h": (24, 3)}
+KEY_TIERS = {"12h": (12, 2), "24h": (24, 3)}
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
@@ -803,7 +803,7 @@ def policy():
 def buy():
     """The coin shop: spend this device's balance on a key.
 
-    The three packages come from ``KEY_TIERS`` so the page can never show a
+    The packages come from ``KEY_TIERS`` so the page can never show a
     price the server would not honour. ``managed`` is the device's "Your keys"
     list (only the ones still in their display window). ``now`` lets the
     template render each key's countdown without a second round trip.

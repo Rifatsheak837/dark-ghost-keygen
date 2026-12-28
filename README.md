@@ -201,8 +201,7 @@ The bot is button-driven: after `/start` it shows an inline keyboard
   challenge and jumps straight to the sponsor. After the sponsor, the gateway
   credits the wallet, messages the user in Telegram and redirects the browser
   back to the bot — the website UI is not shown.
-- `Buy` / `/buy` — three callback buttons (6 Hours - 1 DGC, 12 Hours - 2 DGC,
-  24 Hours - 3 DGC). Tapping one spends DGC and issues the key directly in the
+- `Buy` / `/buy` — two callback buttons (12 Hours - 2 DGC, 24 Hours - 3 DGC). Tapping one spends DGC and issues the key directly in the
   chat (code block + expiry + balance); no website visit.
 - `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total,
   plus a **Refer** button.

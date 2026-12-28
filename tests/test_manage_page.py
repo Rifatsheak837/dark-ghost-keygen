@@ -13,8 +13,9 @@ class ManagePage(unittest.TestCase):
         r = self.c.get("/buy")
         self.assertEqual(r.status_code, 200)
         html = r.get_data(as_text=True)
-        for label in ("6h", "12h", "24h"):
+        for label in ("12h", "24h"):
             self.assertIn(label, html)
+        self.assertNotIn('data-plan="6h"', html)
 
     def test_buy_lists_live_keys(self):
         dg.store.managed_add("dev", "DARK-AAA", 9999999999, 9999999999)

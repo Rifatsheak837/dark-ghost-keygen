@@ -55,16 +55,19 @@ class TelegramFlow(unittest.TestCase):
     def test_bot_buy_spends_wallet_and_issues_key(self):
         now = dg.now_ts()
         dg.wallet.credit("123", "shrinkme", now)
-        result = dg.tg_buy_key("123", "6h", now)
+        dg.wallet.credit("123", "shrtfly", now)
+        result = dg.tg_buy_key("123", "12h", now)
         self.assertTrue(result["ok"])
         self.assertTrue(result["key"].startswith("DARK-"))
         self.assertEqual(dg.wallet.balance("123"), 0)
         self.assertIsNotNone(dg.store.key_get(result["key"]))
         # The website's shop is separate and never spends the bot wallet.
         self._session(tg_id="123", human_until=now + 600, human_ip="1.2.3.4")
-        response = self.c.post("/api/buy", json={"plan": "6h"},
+        response = self.c.post("/api/buy", json={"plan": "12h"},
                                headers={"CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(response.status_code, 409)
+        # The 6-hour plan is no longer offered by the bot.
+        self.assertEqual(dg.tg_buy_key("123", "6h", now)["error"], "plan")
 
     def test_webhook_rejects_wrong_secret(self):
         response = self.c.post("/tg/webhook", json={},
@@ -283,12 +286,13 @@ class TelegramFlow(unittest.TestCase):
                 self.assertTrue(sess.get("pending"))
 
             dg.wallet.credit("123", "shrinkme", now)
+            dg.wallet.credit("123", "shrtfly", now)
             base = {
                 "id": "cb2",
                 "from": {"id": 123, "first_name": "Test", "username": "tester"},
                 "message": {"message_id": 11, "chat": {"id": 9}},
             }
-            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="buy:6h")}, headers=headers)
+            self.c.post("/tg/webhook", json={"callback_query": dict(base, data="buy:12h")}, headers=headers)
             edit = [p for m, p in calls if m == "editMessageText"][-1]
             self.assertIn("Key purchased", edit["text"])
             self.assertIn("<code>DARK-", edit["text"])

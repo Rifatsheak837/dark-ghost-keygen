@@ -70,9 +70,6 @@ app.config.update(
 BRAND_NAME = os.environ.get("BRAND_NAME", "DARK GHOST")
 BRAND_TELEGRAM = os.environ.get("BRAND_TELEGRAM", "https://t.me/darkff62")
 
-DAILY_LIMIT = _int_env("DAILY_LIMIT", 4)              # coins allowed per window
-WINDOW_SECONDS = _int_env("WINDOW_SECONDS", 86400)     # the "single day" window
-BLOCK_SECONDS = _int_env("BLOCK_SECONDS", 3600)        # lockout after exceeding
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
 # Secret /skip links (used when a provider is down). Set SKIP_ENABLED=0 to
@@ -634,23 +631,14 @@ def turnstile_verify(token, ip):
     return host == mine
 
 
-def rate_snapshot(ip, now):
-    window_start, count, blocked_until = store.rate_get(ip) or (now, 0, 0)
-    if now - window_start >= WINDOW_SECONDS:
-        window_start, count, blocked_until = now, 0, 0
-    return window_start, count, blocked_until
-
-
 def state_payload(now):
-    ip = client_ip(request)
-    window_start, count, blocked_until = rate_snapshot(ip, now)
     return {
-        "limit": DAILY_LIMIT,
-        "used": min(count, DAILY_LIMIT),
-        "remaining": max(0, DAILY_LIMIT - count),
-        "reset_in": max(0, WINDOW_SECONDS - (now - window_start)),
-        "blocked": blocked_until > now,
-        "retry_after": max(0, blocked_until - now),
+        "limit": None,
+        "used": 0,
+        "remaining": None,
+        "reset_in": 0,
+        "blocked": False,
+        "retry_after": 0,
         "ready": ads_ready()
         and not (firebase.configured and not firebase.enabled)
         and (bool(TURNSTILE_SECRET_KEY) or not TURNSTILE_REQUIRED),
@@ -1010,15 +998,6 @@ def api_start():
         return jsonify({"ok": False, "error": "cooldown", "retry_after": 300}), 429
     store.click_set(ip, c_start, c_count, 0)
 
-    window_start, count, blocked_until = rate_snapshot(ip, now)
-
-    if blocked_until > now:
-        return jsonify({"ok": False, "error": "blocked", "retry_after": blocked_until - now}), 429
-    if count >= DAILY_LIMIT:
-        blocked_until = now + BLOCK_SECONDS
-        store.rate_set(ip, window_start, count, blocked_until)
-        log.info("blocked ip=%s after %s keys", ip, count)
-        return jsonify({"ok": False, "error": "blocked", "retry_after": BLOCK_SECONDS}), 429
     season = store.season_get(device, now)
     providers_done = set(season[1]) if season else set()
     challenge_ttl = CHALLENGE_TTL_SECONDS
@@ -1194,16 +1173,6 @@ def gateway(slug):
             session["error"] = "invalid"
             return end("invalid")
 
-    if not tg_session:
-        window_start, count, blocked_until = rate_snapshot(ip, now)
-        if count >= DAILY_LIMIT:
-            blocked_until = now + BLOCK_SECONDS
-            store.rate_set(ip, window_start, count, blocked_until)
-            store.challenge_delete(cid)
-            session.pop("pending", None)
-            session["error"] = "limit"
-            return end("limit")
-
     credit_status = "ok"
     try:
         if tg_session:
@@ -1220,10 +1189,6 @@ def gateway(slug):
         log.exception("gateway credit failed ip=%s provider=%s", ip, provider)
         session["error"] = "backend"
         return end("backend")
-    if credited and not tg_session:
-        # Only a coin that actually landed burns a daily slot. Repeating the
-        # same sponsor earns nothing and must not count against the cap.
-        store.rate_set(ip, window_start, count + 1, 0)
     session["last_credit"] = {
         "coin": 1 if credited else 0,
         "blocked": credit_status == "blocked",
@@ -1394,7 +1359,6 @@ def stats():
         abort(403)
     now = now_ts()
     out = store.stats(now)
-    out["daily_limit"] = DAILY_LIMIT
     out["key_tiers"] = {plan: hours for plan, (hours, _cost) in KEY_TIERS.items()}
     return jsonify(out)
 

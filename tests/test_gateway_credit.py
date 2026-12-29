@@ -87,18 +87,13 @@ class GatewayCredit(unittest.TestCase):
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
-    def test_repeat_provider_does_not_advance_daily_counter(self):
+    def test_website_has_no_daily_counter(self):
         ip = "1.2.3.4"
-        self.assertIsNone(dg.store.rate_get(ip))
         self._challenge("shrinkme")
         self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": ip})
-        self.assertEqual(dg.store.rate_get(ip)[1], 1)
-        self._challenge("shrinkme")  # offered the same provider again
-        self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
-                                           "CF-Connecting-IP": ip})
-        # A repeat earns nothing and burns no daily slot.
-        self.assertEqual(dg.store.rate_get(ip)[1], 1)
+        self.assertIsNone(dg.store.rate_get(ip))
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 1)
 
     def test_offered_provider_mismatch_is_rejected_for_strict_provider(self):
         self._challenge("shrinkme")

@@ -49,7 +49,7 @@ class TelegramFlow(unittest.TestCase):
         self.c.get("/g/testgate", headers={"Referer": "https://shrinki.cc/x",
                                            "CF-Connecting-IP": "1.2.3.4"})
         self.assertEqual(dg.wallet.balance("123"), 1)
-        # The secure per-IP daily cap is not used for Telegram users.
+        # Website and Telegram flows do not use a daily cap row.
         self.assertIsNone(dg.store.rate_get("1.2.3.4"))
 
     def test_bot_buy_spends_wallet_and_issues_key(self):

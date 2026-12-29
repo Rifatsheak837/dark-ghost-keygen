@@ -53,7 +53,7 @@ work.
 
 ## Rules enforced on the server
 
-- Up to **3 coins per day** — one per sponsor (ShrinkMe first; Vplink/Arolinks swap hourly),
+- **No daily key cap** — one coin per sponsor per 15-minute season (ShrinkMe first; Vplink/Arolinks swap hourly); anti-spam limits below still apply.
   per public IP. Repeating the same sponsor pays nothing and does not use a
   slot. The 24h key costs all 3 coins; it needs all three sponsors completed.
 - Exceeding the limit **locks that IP for 1 hour**.
@@ -153,8 +153,6 @@ spoofed. `X-Forwarded-For` is client forgeable and is only a local-run fallback.
 | `ADMIN_TOKEN` | token for `/stats` |
 | `BRAND_TELEGRAM` | footer link (default `https://t.me/darkff62`) |
 | `GATE_MIN_SECONDS` | minimum flow time (default `30`) |
-| `DAILY_LIMIT` | ad completions (coins) credited per IP per window (default `4`) |
-| `BLOCK_SECONDS` | lockout after exceeding the daily cap |
 | `SEASON_TTL_SECONDS` | coin-balance (season) lifetime, refreshed on every credit (default `900`) |
 | `MANAGED_KEY_TTL_SECONDS` | how long a purchased key stays in "Your keys" (default `900`) |
 | `SWAP_SHRINKME_VPLINK` | swap the ShrinkMe/VPLink first slot every hour on server time (default `1`; set `0` to stop) |

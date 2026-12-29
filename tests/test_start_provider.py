@@ -22,3 +22,11 @@ class StartProvider(unittest.TestCase):
             cid = s["pending"]
         offered = dg.store.challenge_get(cid)
         self.assertIn(offered[2], ("vplink", "arolinks"))
+
+    def test_old_daily_block_does_not_stop_start(self):
+        now = dg.now_ts()
+        dg.store.rate_set("1.2.3.4", now, 999, now + 999999)
+        self._human(self.c)
+        r = self.c.post("/api/start", headers={"CF-Connecting-IP": "1.2.3.4"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json()["ok"])

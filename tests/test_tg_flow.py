@@ -55,8 +55,7 @@ class TelegramFlow(unittest.TestCase):
     def test_bot_buy_spends_wallet_and_issues_key(self):
         now = dg.now_ts()
         dg.wallet.credit("123", "shrinkme", now)
-        dg.wallet.credit("123", "shrtfly", now)
-        result = dg.tg_buy_key("123", "12h", now)
+        result = dg.tg_buy_key("123", "2h", now)
         self.assertTrue(result["ok"])
         self.assertTrue(result["key"].startswith("DARK-"))
         self.assertEqual(dg.wallet.balance("123"), 0)

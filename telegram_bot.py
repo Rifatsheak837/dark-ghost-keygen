@@ -22,6 +22,7 @@ import logging
 import os
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -40,6 +41,7 @@ DEFAULT_CHANNELS = [
 ]
 
 KEY_PRICES = [
+    ("2 Hours", "2h", 1),
     ("12 Hours", "12h", 2),
     ("24 Hours", "24h", 3),
 ]
@@ -95,6 +97,15 @@ def tg_api(method, payload=None, timeout=15):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        description = "http %s" % exc.code
+        try:
+            parsed = json.loads(exc.read().decode("utf-8", "replace"))
+            description = parsed.get("description") or description
+        except Exception:  # noqa: BLE001
+            pass
+        log.warning("telegram api call failed: %s (%s)", method, description)
+        return {"ok": False, "description": description}
     except Exception:  # noqa: BLE001 - never leak the token
         log.warning("telegram api call failed: %s", method)
         return {"ok": False, "description": "request failed"}
@@ -437,7 +448,10 @@ def notify_result(chat_id, credited, balance, blocked_seconds=0):
         text = "Task complete.\n+1 DGC\nBalance: %s" % fmt_dgc(balance)
     else:
         text = "This sponsor was already credited.\nBalance: %s" % fmt_dgc(balance)
-    return send_message(chat_id, text, menu_keyboard())
+    result = send_message(chat_id, text, menu_keyboard())
+    if not result.get("ok") and result.get("description") == "request failed":
+        result = send_message(chat_id, text, menu_keyboard())
+    return result
 
 
 def send_error(chat_id, reason):
@@ -651,7 +665,12 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         if not buy_func:
             answer_callback(callback_id, "Purchase is unavailable right now.", True)
             return
-        result = buy_func(tg_id, plan, now)
+        try:
+            result = buy_func(tg_id, plan, now)
+        except Exception:  # noqa: BLE001 - always reply instead of silence
+            log.exception("buy callback failed tg=%s plan=%s", tg_id, plan)
+            answer_callback(callback_id, "Could not create the key. Please try again.", True)
+            return
         if result.get("ok"):
             answer_callback(callback_id, "Key purchased.")
             _show(chat_id, message_id, _key_bought_text(result), _bought_keyboard(), parse_mode="HTML")

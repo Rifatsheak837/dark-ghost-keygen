@@ -60,7 +60,7 @@
 
 <main class="wrap shop managewrap">
 
-  {% set ns = namespace(sel="12h") %}
+  {% set ns = namespace(sel="2h") %}
   {% for plan, tier in tiers.items() %}
     {% if tier[1] <= boot.season.balance %}{% set ns.sel = plan %}{% endif %}
   {% endfor %}

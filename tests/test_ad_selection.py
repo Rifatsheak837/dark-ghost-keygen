@@ -42,7 +42,7 @@ class AdSelection(unittest.TestCase):
 
     def test_tiers(self):
         self.assertEqual(dg.KEY_TIERS, {
-            "12h": (12, 2), "24h": (24, 3),
+            "2h": (2, 1), "12h": (12, 2), "24h": (24, 3),
         })
         self.assertEqual((dg.SEASON_TTL_SECONDS, dg.MANAGED_KEY_TTL_SECONDS), (900, 900))
 

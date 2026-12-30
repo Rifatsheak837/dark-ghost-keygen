@@ -13,7 +13,7 @@ class ManagePage(unittest.TestCase):
         r = self.c.get("/buy")
         self.assertEqual(r.status_code, 200)
         html = r.get_data(as_text=True)
-        for label in ("12h", "24h"):
+        for label in ("2h", "12h", "24h"):
             self.assertIn(label, html)
         self.assertNotIn('data-plan="6h"', html)
 

@@ -86,7 +86,7 @@ SEASON_TTL_SECONDS = _int_env("SEASON_TTL_SECONDS", 900)
 MANAGED_KEY_TTL_SECONDS = _int_env("MANAGED_KEY_TTL_SECONDS", 900)
 # Purchasable key durations: plan -> (hours, coin cost). Fixed in code, so the
 # server always derives the cost itself and never trusts the client.
-KEY_TIERS = {"12h": (12, 2), "24h": (24, 3)}
+KEY_TIERS = {"2h": (2, 1), "12h": (12, 2), "24h": (24, 3)}
 
 ADMIN_TOKEN = (os.environ.get("ADMIN_TOKEN") or "").strip()
 SHRTFLY_API_KEY = (os.environ.get("SHRTFLY_API_KEY") or "").strip()
@@ -1197,7 +1197,13 @@ def gateway(slug):
     if tg_session:
         try:
             block_left = wallet.status(tg_id, now)["block_seconds_left"]
-            telegram_bot.notify_result(tg_id, credited, balance, block_left)
+            notice = telegram_bot.notify_result(tg_id, credited, balance, block_left)
+            if not isinstance(notice, dict) or not notice.get("ok"):
+                desc = (notice or {}).get("description") if isinstance(notice, dict) else "send failed"
+                log.warning("telegram result notice failed tg=%s: %s", tg_id, desc)
+                if desc == "request failed":
+                    # One retry for a transient Telegram/network failure.
+                    telegram_bot.notify_result(tg_id, credited, balance, block_left)
         except Exception:  # noqa: BLE001 - never fail the redirect
             log.warning("telegram result notice failed")
         return redirect(TELEGRAM_BOT_URL)
@@ -1279,6 +1285,16 @@ def tg_webhook():
         telegram_bot.handle_update(update, wallet, external_base(), buy_func=tg_buy_key)
     except Exception:  # noqa: BLE001 - never fail the webhook
         log.exception("telegram update failed")
+        try:
+            chat = ((update.get("callback_query") or {}).get("message") or {}).get("chat") or {}
+            if not chat:
+                msg = update.get("message") or update.get("edited_message") or {}
+                chat = msg.get("chat") or {}
+            chat_id = chat.get("id")
+            if chat_id and (chat.get("type") in (None, "private")):
+                telegram_bot.send_message(chat_id, "Something went wrong. Please try again.", telegram_bot.menu_keyboard())
+        except Exception:  # noqa: BLE001
+            pass
     return "ok", 200
 
 

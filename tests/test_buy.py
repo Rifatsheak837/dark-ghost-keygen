@@ -22,6 +22,13 @@ class Buy(unittest.TestCase):
         self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 0)
         self.assertEqual(dg.store.key_get(r["key"])[1] - dg.store.key_get(r["key"])[0], 12 * 3600)
 
+    def test_two_hour_plan_costs_one_coin(self):
+        self._coins(1)
+        r = self.c.post("/api/buy", json={"plan": "2h"}, headers=self.h).get_json()
+        self.assertTrue(r["ok"])
+        self.assertEqual(dg.store.season_get("dev", dg.now_ts())[0], 0)
+        self.assertEqual(dg.store.key_get(r["key"])[1] - dg.store.key_get(r["key"])[0], 2 * 3600)
+
     def test_cannot_double_spend(self):
         self._coins(2)
         self.assertTrue(self.c.post("/api/buy", json={"plan": "12h"}, headers=self.h).get_json()["ok"])

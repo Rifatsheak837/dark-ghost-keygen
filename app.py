@@ -69,10 +69,9 @@ app.config.update(
 
 BRAND_NAME = os.environ.get("BRAND_NAME", "DARK GHOST")
 BRAND_TELEGRAM = os.environ.get("BRAND_TELEGRAM", "https://t.me/darkff62")
-# The public website is retired: every website page shows a clean maintenance
-# page pointing to the Telegram bot. Set SITE_MAINTENANCE=0 only to bring the
-# old website back for rollback.
-SITE_MAINTENANCE = (os.environ.get("SITE_MAINTENANCE") or "1").strip().lower() not in ("0", "false", "no")
+# Website switch: normal mode by default. Set SITE_MAINTENANCE=1 to show the
+# maintenance page that points users to the Telegram bot.
+SITE_MAINTENANCE = (os.environ.get("SITE_MAINTENANCE") or "0").strip().lower() in ("1", "true", "yes")
 
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s

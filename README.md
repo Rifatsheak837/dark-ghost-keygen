@@ -305,10 +305,10 @@ The bot wallet and the website coins are separate: the website always uses the
 `/api/buy` only spends season coins. Only the sponsor return `/g/<slug>` reads
 the Telegram identity (to credit the bot wallet after a `/tg/task` link).
 
-## Public website retired
+## Website maintenance switch
 
-The public key website is now a maintenance page directing users to the Telegram
-bot (`https://t.me/Dark_Ghost_Key_bot`). Set `SITE_MAINTENANCE=0` only to restore
-the old website for rollback. The bot task links (`/tg/`), sponsor gateway
-(`/g/`), key verification (`/api/verify`), reactions (`/react/`) and admin panel
-remain active.
+The normal website is active. Set `SITE_MAINTENANCE=1` on Render (or in the env)
+to show a maintenance page directing users to the Telegram bot
+(`https://t.me/Dark_Ghost_Key_bot`); set `0` (or remove it) to restore the website
+immediately. Bot task links (`/tg/`), sponsor gateway (`/g/`), key verification
+(`/api/verify`), reactions (`/react/`) and admin panel always stay active.

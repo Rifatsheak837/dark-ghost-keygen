@@ -69,6 +69,10 @@ app.config.update(
 
 BRAND_NAME = os.environ.get("BRAND_NAME", "DARK GHOST")
 BRAND_TELEGRAM = os.environ.get("BRAND_TELEGRAM", "https://t.me/darkff62")
+# The public website is retired: every website page shows a clean maintenance
+# page pointing to the Telegram bot. Set SITE_MAINTENANCE=0 only to bring the
+# old website back for rollback.
+SITE_MAINTENANCE = (os.environ.get("SITE_MAINTENANCE") or "1").strip().lower() not in ("0", "false", "no")
 
 CHALLENGE_TTL_SECONDS = _int_env("CHALLENGE_TTL_SECONDS", 1800)
 MIN_CONFIRM_SECONDS = _int_env("GATE_MIN_SECONDS", 30)  # return must take >= 30s
@@ -358,6 +362,29 @@ def ensure_maintenance_started():
         _maintenance_started = True
         threading.Thread(target=_maintenance_loop, name="dg-maintenance", daemon=True).start()
         log.info("maintenance thread started (every %ss)", MAINTENANCE_SECONDS)
+
+
+@app.before_request
+def site_maintenance():
+    if not SITE_MAINTENANCE:
+        return None
+    path = request.path
+    allowed = (
+        path in ("/health", "/robots.txt", "/favicon.ico", "/api/verify", "/stats")
+        or path.startswith("/static/")
+        or path.startswith("/tg/")      # bot webhook, task links and legacy links
+        or path.startswith("/g/")       # sponsor return gateway
+        or path.startswith("/react/")   # channel reactions
+    )
+    if allowed:
+        return None
+    if path.startswith("/api/") or request.method != "GET":
+        return jsonify({"ok": False, "error": "maintenance"}), 503
+    return render_template(
+        "maintenance.html",
+        bot_url=TELEGRAM_BOT_URL,
+        brand_telegram=BRAND_TELEGRAM,
+    ), 503
 
 
 @app.before_request

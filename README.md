@@ -304,3 +304,11 @@ The bot wallet and the website coins are separate: the website always uses the
 15-minute device season (`season_payload` never reads the bot wallet), and
 `/api/buy` only spends season coins. Only the sponsor return `/g/<slug>` reads
 the Telegram identity (to credit the bot wallet after a `/tg/task` link).
+
+## Public website retired
+
+The public key website is now a maintenance page directing users to the Telegram
+bot (`https://t.me/Dark_Ghost_Key_bot`). Set `SITE_MAINTENANCE=0` only to restore
+the old website for rollback. The bot task links (`/tg/`), sponsor gateway
+(`/g/`), key verification (`/api/verify`), reactions (`/react/`) and admin panel
+remain active.

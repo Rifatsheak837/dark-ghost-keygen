@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#05060a">
+<title>Under maintenance — Darkghost Getkey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 18px;
+    background:radial-gradient(130% 100% at 50% -25%,#0b0d17 0%,#05060a 52%,#04050a 100%);
+    color:#f3f5f9;font-family:'Space Grotesk',system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;
+  }
+  .scene{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  .scene::before{content:"";position:absolute;width:75vmax;height:75vmax;left:-28vmax;top:-34vmax;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,59,78,.32),rgba(255,59,78,0) 62%);filter:blur(4px)}
+  .scene::after{content:"";position:absolute;width:68vmax;height:68vmax;right:-28vmax;bottom:-38vmax;border-radius:50%;
+    background:radial-gradient(circle,rgba(139,92,246,.28),rgba(139,92,246,0) 62%);filter:blur(4px)}
+  .card{
+    position:relative;z-index:1;width:100%;max-width:440px;text-align:center;padding:34px 26px 26px;
+    border-radius:26px;border:1px solid rgba(255,255,255,.14);
+    background:linear-gradient(152deg,rgba(255,255,255,.115),rgba(255,255,255,.045) 34%,rgba(10,12,20,.72) 100%);
+    -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+    box-shadow:0 44px 100px -46px rgba(0,0,0,.95),0 1px 0 rgba(255,255,255,.16) inset;
+  }
+  .brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:22px}
+  .brand img{width:42px;height:42px;border-radius:13px;object-fit:cover;border:1px solid rgba(255,255,255,.18)}
+  .brand span{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:rgba(229,235,245,.5)}
+  .badge{width:58px;height:58px;margin:0 auto 16px;border-radius:18px;display:grid;place-items:center;
+    color:#fff;background:linear-gradient(145deg,rgba(255,59,78,.26),rgba(167,139,250,.2));
+    border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 40px -22px rgba(255,59,78,.65),0 1px 0 rgba(255,255,255,.2) inset}
+  h1{margin:0 0 10px;font-size:25px;font-weight:700;letter-spacing:-.5px;line-height:1.15}
+  p{margin:0 0 10px;font-size:14.5px;line-height:1.62;color:rgba(229,235,245,.68)}
+  .notice{display:flex;gap:10px;text-align:left;align-items:flex-start;margin:18px 0;padding:13px 14px;border-radius:16px;
+    border:1px solid rgba(245,185,66,.24);background:rgba(245,185,66,.06)}
+  .notice svg{color:#f5b942;flex:0 0 auto;margin-top:1px}
+  .notice b{display:block;font-size:12.5px;color:#ffd27a;margin-bottom:2px}
+  .notice span{display:block;font-size:12px;line-height:1.55;color:rgba(235,240,248,.72)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;margin-top:16px;width:100%;
+    padding:15px 18px;border-radius:15px;background:linear-gradient(180deg,#ffffff,#e7eaf1);color:#08090d;
+    font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 20px 44px -20px rgba(255,255,255,.5),0 1px 0 #fff inset;
+    transition:transform .16s ease,filter .2s}
+  .btn svg{color:#ff3b4e}
+  .btn:hover{filter:brightness(1.03)}
+  .btn:active{transform:scale(.975)}
+  .links{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:16px;padding-top:15px;
+    border-top:1px solid rgba(255,255,255,.08);font-size:12px}
+  .links a{color:rgba(229,235,245,.65);text-decoration:none}
+  .links a:hover{color:#fff;text-decoration:underline}
+  .micro{margin-top:12px;font-size:10.5px;color:rgba(229,235,245,.4);line-height:1.5}
+</style>
+</head>
+<body>
+<div class="scene" aria-hidden="true"></div>
+<main class="card">
+  <div class="brand">
+    <img src="{{ url_for('static', filename='logo.jpg') }}" alt="Darkghost">
+    <span>Darkghost Getkey</span>
+  </div>
+  <div class="badge" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M12 2a2 2 0 0 1 2 2v1h3a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-2.2l-2.3 2.3a.7.7 0 0 1-1.2-.5V18H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h3V4a2 2 0 0 1 2-2zm-3.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>
+  </div>
+  <h1>Under maintenance</h1>
+  <p>Our website is being retired. The website key generator is no longer available.</p>
+  <div class="notice">
+    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-2h2zm0-4h-2V7h2z"/></svg>
+    <div>
+      <b>Use our Telegram bot instead</b>
+      <span>The bot is now the only way to get keys — earn DG Coins, complete tasks and buy keys right inside Telegram.</span>
+    </div>
+  </div>
+  <a class="btn" href="{{ bot_url }}" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 2.7 11.6c-1.3.5-1.3 1.8 0 2.3l4.9 1.6 1.9 5.9c.4 1.1 1.5 1.1 2.2.3l2.7-2.6 4.9 3.6c.9.5 1.9.1 2.1-1l3.1-15.3c.3-1.2-.7-2-2.6-1.1zM9.6 14.4l8.7-5.6-6.9 6.7-.3 3.5-1.5-4.6z"/></svg>
+    Use our bot @Dark_Ghost_Key_bot
+  </a>
+  <div class="links">
+    <a href="{{ brand_telegram }}" target="_blank" rel="noopener">Official Channel</a>
+    <span>&middot;</span>
+    <a href="{{ bot_url }}" target="_blank" rel="noopener">@Dark_Ghost_Key_bot</a>
+  </div>
+  <p class="micro">The website is under maintenance. Keys are issued through the Telegram bot only.</p>
+</main>
+</body>
+</html>

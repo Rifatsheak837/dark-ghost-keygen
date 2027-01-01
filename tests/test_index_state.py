@@ -26,6 +26,28 @@ class IndexState(unittest.TestCase):
             s["d"] = "dev"
         self.assertIn("season", self.c.get("/api/state").get_json())
 
+    def test_public_website_shows_maintenance_and_points_to_bot(self):
+        old = dg.SITE_MAINTENANCE
+        dg.SITE_MAINTENANCE = True
+        try:
+            response = self.c.get("/")
+            self.assertEqual(response.status_code, 503)
+            html = response.get_data(as_text=True)
+            self.assertIn("Under maintenance", html)
+            self.assertIn("Use our bot @Dark_Ghost_Key_bot", html)
+            self.assertIn("https://t.me/Dark_Ghost_Key_bot", html)
+            self.assertIn("https://t.me/darkff62", html)
+            self.assertEqual(self.c.get("/buy").status_code, 503)
+            self.assertEqual(self.c.get("/api/start").status_code, 503)
+            blocked = self.c.post("/api/start", json={})
+            self.assertEqual(blocked.status_code, 503)
+            self.assertEqual(blocked.get_json()["error"], "maintenance")
+            self.assertEqual(self.c.get("/health").status_code, 200)
+            self.assertEqual(self.c.get("/api/verify?key=nope").status_code, 200)
+            self.assertEqual(self.c.get("/react/health").status_code, 200)
+        finally:
+            dg.SITE_MAINTENANCE = old
+
     def test_website_welcome_dialog_links(self):
         with self.c.session_transaction() as s:
             s["d"] = "dev"

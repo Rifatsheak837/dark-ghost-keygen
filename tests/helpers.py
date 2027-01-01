@@ -10,6 +10,7 @@ for k, v in {
     "VPLINK_LINK": "https://vplink.in/oQAVic",
     "AROLINKS_LINK": "https://arolinks.com/b6DM",
     "SWAP_SHRINKME_VPLINK": "0",
+    "SITE_MAINTENANCE": "0",
 }.items():
     os.environ.setdefault(k, v)
 import app as dg  # noqa: E402

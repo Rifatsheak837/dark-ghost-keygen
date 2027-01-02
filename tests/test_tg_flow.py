@@ -522,6 +522,67 @@ class TelegramFlow(unittest.TestCase):
         self.assertIn(dg.TELEGRAM_BOT_URL, body)
         self.assertEqual(dg.wallet.balance("557"), 0)
 
+    def test_main_menu_has_refer_and_reset_and_profile_has_no_refer(self):
+        rows = telegram_bot.menu_keyboard()["inline_keyboard"]
+        labels = [btn["text"] for row in rows for btn in row]
+        self.assertIn("Refer", labels)
+        self.assertIn("Reset Key", labels)
+        profile_rows = telegram_bot.profile_keyboard()["inline_keyboard"]
+        profile_labels = [btn["text"] for row in profile_rows for btn in row]
+        self.assertNotIn("Refer", profile_labels)
+        self.assertIn("Back", profile_labels)
+
+    def test_reset_button_prompts_for_key_and_resets(self):
+        calls = []
+        original_api = telegram_bot.tg_api
+        original_reset = dg.tg_reset_key
+        reset_calls = []
+
+        def fake_api(method, payload=None, timeout=15):
+            calls.append((method, payload))
+            return {"ok": True, "result": {"message_id": 11}}
+
+        def fake_reset(tg_id, raw_key, now):
+            reset_calls.append((tg_id, raw_key))
+            return {"ok": True, "key": raw_key.strip().upper(), "fields": ["devices"],
+                    "remaining": 2, "limit": 3}
+
+        telegram_bot.tg_api = fake_api
+        dg.tg_reset_key = fake_reset
+        headers = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secret"}
+        base = {
+            "id": "cb-reset",
+            "from": {"id": 123, "first_name": "Test", "username": "tester"},
+            "message": {"message_id": 10, "chat": {"id": 9}},
+        }
+        try:
+            # Tap Reset Key in the main menu.
+            self.c.post("/tg/webhook",
+                        json={"callback_query": dict(base, data="reset")},
+                        headers=headers)
+            edit = [p for m, p in calls if m == "editMessageText"][-1]
+            self.assertIn("Send the key you want to reset", edit["text"])
+            self.assertEqual(edit["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "reset_cancel")
+
+            # Send the key as the next plain message.
+            calls.clear()
+            update = {
+                "message": {
+                    "message_id": 12,
+                    "chat": {"id": 9, "type": "private"},
+                    "from": {"id": 123, "first_name": "Test"},
+                    "text": "dark-abc123",
+                }
+            }
+            self.c.post("/tg/webhook", json=update, headers=headers)
+            self.assertEqual(reset_calls, [("123", "dark-abc123")])
+            sent = [p for m, p in calls if m == "sendMessage"][-1]
+            self.assertIn("Key reset successfully", sent["text"])
+        finally:
+            telegram_bot.tg_api = original_api
+            dg.tg_reset_key = original_reset
+            telegram_bot._reset_wait_clear("123")
+
 
 if __name__ == "__main__":
     unittest.main()

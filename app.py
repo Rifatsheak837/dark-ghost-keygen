@@ -780,6 +780,29 @@ TASK_NOTICE_TEXT = {
 }
 
 
+def tg_reset_key(tg_id, raw_key, now):
+    """Reset a key's device binding from the Telegram bot."""
+    if not reset_allowed("tg:%s" % tg_id, now):
+        return {"ok": False, "error": "rate"}
+    key = (raw_key or "").strip().upper().replace(" ", "")
+    if not key or len(key) > 64 or not all(c.isalnum() or c in "-_" for c in key):
+        return {"ok": False, "error": "format"}
+    if not firebase.enabled:
+        log.error("bot reset refused: firebase is not usable")
+        return {"ok": False, "error": "not_configured"}
+    try:
+        status, remaining, cleared = firebase.reset_device(key, KEY_RESET_LIMIT, now)
+    except FirebaseError:
+        log.warning("bot reset failed")
+        return {"ok": False, "error": "backend"}
+    if status == "missing":
+        return {"ok": False, "error": "unknown"}
+    if status == "capped":
+        return {"ok": False, "error": "capped", "limit": KEY_RESET_LIMIT}
+    log.info("bot device reset tg=%s key=%s fields=%s left=%s", tg_id, key[:6], ",".join(cleared) or "-", remaining)
+    return {"ok": True, "key": key, "fields": cleared, "remaining": remaining, "limit": KEY_RESET_LIMIT}
+
+
 # --------------------------------------------------------------------------- #
 # routes
 # --------------------------------------------------------------------------- #
@@ -1308,7 +1331,9 @@ def tg_webhook():
         abort(403)
     update = request.get_json(silent=True) or {}
     try:
-        telegram_bot.handle_update(update, wallet, external_base(), buy_func=tg_buy_key)
+        telegram_bot.handle_update(
+            update, wallet, external_base(), buy_func=tg_buy_key, reset_func=tg_reset_key
+        )
     except Exception:  # noqa: BLE001 - never fail the webhook
         log.exception("telegram update failed")
         try:

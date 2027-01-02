@@ -190,7 +190,8 @@ link** to `/tg/<token>`, and the existing Turnstile + sponsor + gateway flow
 credits the Telegram wallet. Max 3 tasks per 12-hour round; the round resets 12 hours after the first task.
 
 The bot is button-driven: after `/start` it shows an inline keyboard
-(**Get Key**, **Buy**, **Profile**, **Help**) whose presses arrive as
+(**Get Key**, **Buy**, **My Keys**, **Profile**, **Refer**, **Reset Key**, **Help**)
+whose presses arrive as
 `callback_query` updates and edit the same message in place.
 
 - `Get Key` / `/getkey` — re-checks membership, then shows
@@ -201,9 +202,10 @@ The bot is button-driven: after `/start` it shows an inline keyboard
   back to the bot — the website UI is not shown.
 - `Buy` / `/buy` — three callback buttons (2 Hours - 1 DGC, 12 Hours - 2 DGC, 24 Hours - 3 DGC). Tapping one spends DGC and issues the key directly in the
   chat (code block + expiry + balance); no website visit.
-- `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total,
-  plus a **Refer** button.
-- `Refer` / `/refer` — shows who referred you (their @username), how many users
+- `Profile` / `/profile` — name, @username, DGC balance, tasks this round/total.
+- `Reset Key` / `/reset` — prompts for a key and clears its device binding via
+  Firebase (same reset cap as the website).
+- `Refer` / `/refer` — main menu button showing who referred you (their @username), how many users
   you have referred, and your unique link `https://t.me/Dark_Ghost_Key_bot?start=<12digits+word>`
   with a Share button. When a **new** user opens the link and passes the
   three-channel check, both get **+0.5 DGC** (two referrals = 1 DGC). A user can

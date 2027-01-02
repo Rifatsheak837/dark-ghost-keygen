@@ -1,7 +1,7 @@
 """Telegram bot for Dark Ghost GetKey.
 
-Button-driven: after /start the bot shows inline buttons (Get Key, Buy, Profile,
-Help) whose presses arrive as ``callback_query`` updates. The bot checks channel
+Button-driven: after /start the bot shows inline buttons (Get Key, Buy, My Keys,
+Profile, Refer, Reset Key, Help) whose presses arrive as ``callback_query`` updates. The bot checks channel
 membership, hands the user a signed single-use 15-minute task link that opens
 the sponsor directly, and lets the user buy keys with DGC without visiting the
 site. Coins are credited only by the site gateway after a verified sponsor
@@ -33,6 +33,9 @@ _link_lock = threading.Lock()
 _link_hits = {}
 LINK_MAX = 5          # links per user per minute
 LINK_WINDOW = 60
+_reset_wait_lock = threading.Lock()
+_reset_waiting = {}
+RESET_WAIT_SECONDS = 300
 
 DEFAULT_CHANNELS = [
     {"chat": "@darkff62", "label": "Main Channel", "url": "https://t.me/darkff62"},
@@ -130,6 +133,7 @@ def menu_keyboard():
     return keyboard([
         [btn_cb("Get Key", "key"), btn_cb("Buy", "buy")],
         [btn_cb("My Keys", "mykeys"), btn_cb("Profile", "profile")],
+        [btn_cb("Refer", "refer"), btn_cb("Reset Key", "reset")],
         [btn_cb("Help", "help")],
     ])
 
@@ -148,6 +152,10 @@ def join_keyboard():
 
 def back_keyboard():
     return keyboard([[btn_cb("Back", "menu")]])
+
+
+def reset_keyboard():
+    return keyboard([[btn_cb("Cancel", "reset_cancel")]])
 
 
 def task_keyboard(url):
@@ -265,7 +273,9 @@ def help_text():
         "Get Key — 15-minute task link\n"
         "Buy — buy a key with DGC\n"
         "My Keys — your active keys and expiry\n"
-        "Profile — balance, tasks and Refer\n\n"
+        "Profile — balance and task progress\n"
+        "Refer — invite friends and earn DGC\n"
+        "Reset Key — clear a key's device binding\n\n"
         "Rules: each verified task earns 1 DGC. Max 3 tasks per 12 hours; tasks reset every 12 hours."
     )
 
@@ -337,7 +347,6 @@ def bot_link():
 
 def profile_keyboard():
     return keyboard([
-        [btn_cb("Refer", "refer")],
         [btn_cb("Back", "menu")],
     ])
 
@@ -404,6 +413,68 @@ def _mykeys_text(keys, now):
         lines.append("")
         lines.append("+ %d more" % (len(keys) - 10))
     return "\n".join(lines)
+
+
+def _reset_wait_start(tg_id, now):
+    with _reset_wait_lock:
+        _reset_waiting[str(tg_id)] = int(now) + RESET_WAIT_SECONDS
+        if len(_reset_waiting) > 2000:
+            cutoff = int(now)
+            for key in [k for k, exp in _reset_waiting.items() if exp <= cutoff]:
+                _reset_waiting.pop(key, None)
+
+
+def _reset_wait_active(tg_id, now):
+    with _reset_wait_lock:
+        exp = _reset_waiting.get(str(tg_id), 0)
+        if exp and exp > int(now):
+            return True
+        if exp:
+            _reset_waiting.pop(str(tg_id), None)
+        return False
+
+
+def _reset_wait_clear(tg_id):
+    with _reset_wait_lock:
+        _reset_waiting.pop(str(tg_id), None)
+
+
+def reset_prompt_text():
+    return (
+        "Reset Key\n\n"
+        "Send the key you want to reset (for example DARK-XXXXXXXXXXXXX).\n\n"
+        "This clears the device binding so the key can be used on another device. "
+        "The key's validity time is not changed."
+    )
+
+
+def _reset_result_text(result):
+    if not isinstance(result, dict):
+        return "Reset is temporarily unavailable. Please try again later."
+    if result.get("ok"):
+        key = result.get("key") or ""
+        fields = result.get("fields") or []
+        remaining = int(result.get("remaining") or 0)
+        if not fields:
+            return ("Key %s is not bound to a device. No reset was needed.\n"
+                    "Resets left for this key: %d" % (key, remaining))
+        return (
+            "Key reset successfully.\n\n%s\n\n"
+            "Device binding cleared. You can now use this key on another device.\n"
+            "Resets left for this key: %d" % (key, remaining)
+        )
+    error = result.get("error")
+    if error == "format":
+        return "That doesn't look like a valid key. Send a key starting with DARK-."
+    if error == "unknown":
+        return "Key not found. Check the key and try again."
+    if error == "capped":
+        return "This key has reached the reset limit (%d)." % int(result.get("limit") or 3)
+    if error == "rate":
+        return "Too many reset attempts. Please try again later."
+    if error == "backend" or error == "not_configured":
+        return "Reset is temporarily unavailable. Please try again later."
+    return "Could not reset that key. Please try again."
 
 
 def _key_bought_text(result):
@@ -498,7 +569,7 @@ def _sender_fields(sender):
     return first_name, username
 
 
-def handle_update(update, wallet, base_url, now=None, buy_func=None):
+def handle_update(update, wallet, base_url, now=None, buy_func=None, reset_func=None):
     """Handle one Telegram update. Never raises into the webhook."""
     now = int(now if now is not None else time.time())
     if update.get("callback_query"):
@@ -525,7 +596,27 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
     parts = text.split(None, 1)
     command = parts[0].split("@")[0].lower()
     payload = parts[1].strip() if len(parts) > 1 else ""
-    known_commands = ("/start", "/getkey", "/buy", "/mykeys", "/profile", "/refer", "/help")
+    # A pending Reset Key prompt consumes the next plain text message as the key.
+    if (_reset_wait_active(tg_id, now)
+            and not text.startswith("/")):
+        _reset_wait_clear(tg_id)
+        if not wallet.enabled:
+            send_message(chat_id, "Wallet is unavailable. Try again later.")
+            return
+        wallet.touch(tg_id, *(_sender_fields(sender)), now)
+        if not reset_func:
+            send_message(chat_id, "Reset is temporarily unavailable. Please try again later.", menu_keyboard())
+            return
+        try:
+            result = reset_func(tg_id, text, now)
+        except Exception:  # noqa: BLE001 - always reply instead of silence
+            log.exception("reset failed tg=%s", tg_id)
+            result = {"ok": False, "error": "backend"}
+        if isinstance(result, dict) and result.get("ok"):
+            result = dict(result, key=(text.strip().upper().replace(" ", "")))
+        send_message(chat_id, _reset_result_text(result), menu_keyboard())
+        return
+    known_commands = ("/start", "/getkey", "/buy", "/mykeys", "/profile", "/refer", "/reset", "/cancel", "/help")
     if command not in known_commands:
         # Anything that is not a known command is ignored (no reply, no API
         # call). A burst of random messages puts the user in a 30-minute rest.
@@ -601,6 +692,12 @@ def handle_update(update, wallet, base_url, now=None, buy_func=None):
             return
         info = wallet.referral_info(tg_id)
         send_message(chat_id, _refer_text(info), _refer_keyboard(info["code"]))
+    elif command == "/reset":
+        _reset_wait_start(tg_id, now)
+        send_message(chat_id, reset_prompt_text(), reset_keyboard())
+    elif command == "/cancel":
+        _reset_wait_clear(tg_id)
+        send_message(chat_id, "Cancelled.", menu_keyboard() if wallet.enabled else None)
     elif command == "/help":
         send_message(chat_id, help_text(), back_keyboard() if wallet.enabled else None)
 
@@ -639,6 +736,7 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
     status = wallet.status(tg_id, now)
 
     if data == "menu":
+        _reset_wait_clear(tg_id)
         answer_callback(callback_id)
         _show(chat_id, message_id, welcome_text(), menu_keyboard())
     elif data == "key":
@@ -688,6 +786,14 @@ def handle_callback(update, wallet, base_url, now=None, buy_func=None):
         answer_callback(callback_id)
         keys = wallet.list_keys(tg_id, now)
         _show(chat_id, message_id, _mykeys_text(keys, now), back_keyboard())
+    elif data == "reset":
+        answer_callback(callback_id)
+        _reset_wait_start(tg_id, now)
+        _show(chat_id, message_id, reset_prompt_text(), reset_keyboard())
+    elif data == "reset_cancel":
+        _reset_wait_clear(tg_id)
+        answer_callback(callback_id, "Cancelled.")
+        _show(chat_id, message_id, welcome_text(), menu_keyboard())
     elif data == "refer":
         answer_callback(callback_id)
         info = wallet.referral_info(tg_id)
